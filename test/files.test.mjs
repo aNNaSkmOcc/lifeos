@@ -1,0 +1,14 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as F from '../js/files.js';
+test('Namen: Umlaute vereinheitlicht, Windows- und Obsidian-tauglich', () => {
+  const c = F.cleanName; assert.equal(c('U\u0308bung a\u0308.pdf'), 'Übung ä.pdf'); assert.equal(c('a:b?/c|d.pdf'), 'a-b--c-d.pdf'); assert.equal(c('..geheim'), 'geheim'); assert.equal(c('Skript. '), 'Skript'); assert.equal(c('CON.txt'), '_CON.txt'); assert.equal(c('Neu', 'alt.pdf'), 'Neu.pdf'); assert.equal(c('x\u202Efdp.exe'), 'xfdp.exe'); const l = c(`${'x'.repeat(300)}.pdf`); assert.ok(l.length <= 120 && l.endsWith('.pdf')); assert.equal(c('???'), '---');
+});
+test('belegte Namen werden nummeriert, auch bei anderer Schreibweise oder gleichnamigem Ordner', () => { const t = F.takenSet(['A/Skript.PDF', 'A/skript (2).pdf', 'A/Ordner/x']); assert.equal(F.freePath('A/skript.pdf', t), 'A/skript (3).pdf'); assert.equal(F.freePath('A/Ordner', t), 'A/Ordner (2)'); assert.equal(F.freePath('B/skript.pdf', t), 'B/skript.pdf'); });
+test('Grenzen', () => { assert.equal(F.checkUpload('a.pdf', 25e6, 'A'), ''); assert.ok(F.checkUpload('a.pdf', 25e6 + 1, 'A')); assert.ok(F.checkUpload('', 1, 'A')); assert.ok(F.checkUpload('LifeOS.json', 1, 'A')); assert.ok(F.checkUpload('a.pdf', 1, 'x'.repeat(200))); });
+test('Baum: leere Ordner ja, technische nein', () => { const paths = ['A/00 Input/.gitkeep', 'A/b.md', '.github/x.yml', 'A/.versteckt/y', 'A/c/d.pdf'], d = F.dirsOf(paths); assert.deepEqual([...d].sort(), ['A', 'A/00 Input', 'A/c']); const t = F.buildTree(paths.filter(F.visible).map((path) => ({ path })), d); assert.equal(t.get('A').count, 2); assert.equal(t.get('A/00 Input').count, 0); });
+test('nur PDF und Bilder behalten ihren Typ', () => { assert.equal(F.safeType('a.html'), 'application/octet-stream'); assert.equal(F.safeType('a.md'), 'application/octet-stream'); assert.equal(F.safeType('a.PDF'), 'application/pdf'); });
+test('Änderungen je Tag zusammengefasst', () => {
+  const c = (date, ...files) => ({ date, source: 'x', files }), day = (s) => s.slice(0, 10), f = (status, path, from) => ({ status, path, from });
+  const r = F.changesByDay([c('2026-01-02T12', f('removed', 'tmp')), c('2026-01-02T11', f('renamed', 'neu/a', 'a'), f('modified', 'b')), c('2026-01-02T10', f('added', 'tmp'), f('modified', 'a'), f('added', 'b'), f('modified', '.git/x')), c('2026-01-01T09', f('removed', 'z'))], day);
+  assert.deepEqual(r.map((x) => [x.day, x.items.map((i) => [i.path, i.status, i.from]).sort()]), [['2026-01-02', [['b', 'added', undefined], ['neu/a', 'renamed', 'a']]], ['2026-01-01', [['z', 'removed', undefined]]]]);
+});
+test('Quelle ohne Personennamen', () => { assert.equal(F.sourceOf('vault backup: 1', 'X'), 'Obsidian'); assert.equal(F.sourceOf('LifeOS: Datei', 'X'), 'LifeOS'); assert.equal(F.sourceOf('LifeOS: online\n\nCo-Authored-By: Claude Y', 'X'), 'Claude'); });

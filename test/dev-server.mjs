@@ -18,12 +18,15 @@ export function serve(repo, port) {
   const api = (method, url, body) => {
     const p = decodeURIComponent(url.pathname).replace(/^\/api\/repos\/[^/]+\/[^/]+/, ''); let m;
     if ((m = /^\/git\/ref\/heads\/(.+)$/.exec(p))) return { object: { sha: s('rev-parse', `refs/heads/${m[1]}`) } };
-    if (method === 'GET' && (m = /^\/git\/trees\/(\w+)$/.exec(p))) { const tree = git(['ls-tree', '-r', '-z', m[1]]).toString().split('\0').filter(Boolean).map((l) => { const [a, f] = l.split('\t'), [mode, type, sha] = a.split(' '); return { path: f, mode, type, sha }; }); preload(tree); return { truncated: false, tree }; }
+    if (method === 'GET' && (m = /^\/git\/trees\/(\w+)$/.exec(p))) { const tree = git(['ls-tree', '-r', '-l', '-z', m[1]]).toString().split('\0').filter(Boolean).map((l) => { const [a, f] = l.split('\t'), [mode, type, sha, size] = a.split(/ +/); return { path: f, mode, type, sha, size: Number(size) || undefined }; }); preload(tree); return { truncated: false, tree }; }
     if ((m = /^\/git\/blobs\/(\w+)$/.exec(p))) return { content: (blobs.get(m[1]) || git(['cat-file', 'blob', m[1]])).toString('base64') };
+    if (method === 'POST' && p === '/git/blobs') { hooks.beforeBlob?.(); return { sha: git(['hash-object', '-w', '--stdin'], Buffer.from(body.content, body.encoding === 'base64' ? 'base64' : 'utf8')).toString().trim() }; }
+    if (method === 'GET' && p === '/commits') { const n = +url.searchParams.get('per_page') || 30, skip = ((+url.searchParams.get('page') || 1) - 1) * n; return git(['log', `-${n}`, `--skip=${skip}`, '--format=%H%x1f%P%x1f%aI%x1f%an%x1f%B%x1e', url.searchParams.get('sha')]).toString().split('\x1e').map((x) => x.trim()).filter(Boolean).map((x) => { const [sha, ps, date, name, message] = x.split('\x1f'); return { sha, parents: ps.split(' ').filter(Boolean).map((q) => ({ sha: q })), commit: { message, author: { date, name } } }; }); }
+    if (method === 'GET' && (m = /^\/commits\/(\w+)$/.exec(p))) { const t = git(['diff-tree', '-r', '-M', '--root', '--no-commit-id', '--name-status', '-z', m[1]]).toString().split('\0'), files = []; for (let i = 0; i < t.length - 1;) { const s = t[i++][0]; if (s === 'R') files.push({ status: 'renamed', previous_filename: t[i++], filename: t[i++] }); else files.push({ status: { A: 'added', D: 'removed', M: 'modified' }[s] || 'changed', filename: t[i++] }); } return { files }; }
     if (method === 'GET' && (m = /^\/git\/commits\/(\w+)$/.exec(p))) return { tree: { sha: s('rev-parse', `${m[1]}^{tree}`) } };
     if (p === '/git/trees') {
       const env = { GIT_INDEX_FILE: path.join(path.resolve(repo), `idx-${process.pid}`) }; git(['read-tree', body.base_tree], undefined, env);
-      git(['update-index', '-z', '--index-info'], body.tree.map((e) => `${e.mode} ${git(['hash-object', '-w', '--stdin'], e.content).toString().trim()}\t${e.path}\0`).join(''), env);
+      git(['update-index', '-z', '--index-info'], body.tree.map((e) => `${e.mode} ${e.sha || git(['hash-object', '-w', '--stdin'], e.content).toString().trim()}\t${e.path}\0`).join(''), env);
       return { sha: git(['write-tree'], undefined, env).toString().trim() };
     }
     if (p === '/git/commits') return { sha: s('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit-tree', body.tree, '-p', body.parents[0], '-m', body.message) };
@@ -41,6 +44,8 @@ export function serve(repo, port) {
     const url = new URL(req.url, 'http://x');
     if (url.pathname.startsWith('/api/')) {
       let raw = ''; for await (const c of req) raw += c;
+      const rawBlob = /\/git\/blobs\/(\w+)$/.exec(url.pathname);
+      if (req.method === 'GET' && rawBlob && /raw/.test(req.headers.accept)) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(git(['cat-file', 'blob', rawBlob[1]])); }
       try { const out = api(req.method, url, raw && JSON.parse(raw)); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(out)); }
       catch (e) { res.writeHead(e.code > 99 ? e.code : 404); res.end('{}'); }
       return;

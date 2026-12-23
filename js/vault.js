@@ -241,7 +241,10 @@ function indexAdd(text, iso) {
 /* ---------- Änderungen (Ops) ----------
    Eine Op beschreibt die Absicht („To-Do X abhaken“), nicht den neuen Dateiinhalt. Sie wird immer auf
    den neuesten Stand angewendet, deshalb überschreibt sie nichts, was woanders geändert wurde. */
+const sessionPaths = (op, cfg) => ['', '-2', '-3'].map((x) => `${cfg.training}/Einheiten/${op.session.file.replace(/\.json$/, `${x}.json`)}`);
+
 export function opPaths(op, cfg) {
+  if (op.type === 'training.save') return sessionPaths(op, cfg);
   const day = op.date ? [diaryPath(cfg.diaryDir, op.date), cfg.diaryIndex, cfg.diaryTemplate] : [];
   if (op.type === 'todo.done') return [cfg.todo, ...day];
   if (op.type === 'todo.add') return [cfg.todo];
@@ -262,6 +265,13 @@ export function applyOp(files, op, cfg) {
     return p;
   };
   switch (op.type) {
+    case 'training.save': {
+      // Dieselbe Einheit (gleicher Start) nie doppelt, eine fremde Datei nie überschreiben
+      const paths = sessionPaths(op, cfg), same = (p) => { try { return JSON.parse(files.get(p)).startedAt === op.session.startedAt; } catch { return false; } };
+      if (paths.some(same)) return 'Einheit war schon gespeichert';
+      const p = paths.find((x) => files.get(x) == null); if (!p) throw new VaultError('Kein freier Dateiname für die Einheit');
+      files.set(p, `${JSON.stringify({ ...op.session, file: p.split('/').pop() }, null, 2)}\n`); return null;
+    }
     case 'todo.done': {
       const r = todoRemove(need(cfg.todo), op.item);
       if (!r.found) return 'To-Do war schon weg';

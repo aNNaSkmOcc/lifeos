@@ -6,7 +6,7 @@ export function inline(src) {
   const keep = []; const hold = (h) => `\u0000${keep.push(h) - 1}\u0000`;
   let s = String(src ?? '').replace(/\u0000/g, '');
   s = s.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
-  s = s.replace(/!\[\[([^\]]+)\]\]/g, (_, n) => hold(`<span class="chip">🖼 ${esc(n.split('|')[0].split('/').pop())}</span>`));
+  s = s.replace(/!\[\[([^\]]+)\]\]/g, (_, n) => hold(`<a href="#" class="chip" data-act="note" data-note="${esc(n.split('|')[0].replace(/\\$/, ''))}">🖼 ${esc(n.split('|')[0].split('/').pop())}</a>`));
   s = s.replace(/\[\[([^\]|]+)(?:\\?\|([^\]]+))?\]\]/g, (_, n, a) => hold(`<a href="#" data-act="note" data-note="${esc(n.replace(/\\$/, ''))}">${esc(a || n.split('/').pop().replace(/#/, ' › '))}</a>`));
   s = s.replace(/!?\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${inline(t || u)}</a>`));
   s = s.replace(/https?:\/\/[^\s<>)\u0000]+/g, (u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`));

@@ -1,6 +1,9 @@
+import { visible, kindOf } from './files.js';
 import * as v from './vault.js';
 import * as store from './store.js';
 import { esc, inline, markdown } from './md.js';
+import * as files from './files-view.js';
+import * as training from './training-view.js';
 import { NAMES, CITIES, LIMIT, prayerTimes, nextPrayer, isoIn } from './prayer.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -12,18 +15,20 @@ const wideMq = matchMedia('(min-width: 1180px)');
 const wide = () => wideMq.matches;
 const fit = () => (wide() ? Math.max(4, Math.min(12, Math.floor((innerHeight - 370) / 60))) : 4); // so viele Aufgaben passen ohne Scrollen
 let picked = null;
+const MORE = ['studium', 'wissen']; // am Handy unter „Mehr“, sonst in der Seitenleiste
 const today = () => v.isoDate(new Date());
 
 const ICON = {
   heute: '<path d="M4 10h16M8 3v4M16 3v4M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/>',
   aufgaben: '<path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6.5h8M12 12.5h8M12 18.5h8"/>',
   studium: '<path d="m3 9 9-4 9 4-9 4-9-4Zm4 2v5c3 2 7 2 10 0v-5M21 9v5"/>',
+  training: '<path d="M3 12h18M6.5 7v10M17.5 7v10M4 9.5v5M20 9.5v5"/>',
   gebet: '<path d="M4 20V11a8 8 0 0 1 16 0v9M2.5 20h19M9.5 20v-4.5a2.5 2.5 0 0 1 5 0V20M12 3V1.5"/>',
-  wissen: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+  wissen: '<path d="M3.5 6.5a1 1 0 0 1 1-1h5l2 2.5h8a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/>',
   einstellungen: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-const NAV = [['heute', 'Heute'], ['aufgaben', 'Aufgaben'], ['studium', 'Studium'], ['gebet', 'Gebet'], ['wissen', 'Wissen'], ['einstellungen', 'Mehr']];
+const NAV = [['heute', 'Heute'], ['aufgaben', 'Aufgaben'], ['studium', 'Studium'], ['gebet', 'Gebet'], ['training', 'Training'], ['wissen', 'Vault'], ['einstellungen', 'Mehr']];
 
 /* ---------- Daten ---------- */
 const cache = { key: null, plan: null };
@@ -100,15 +105,12 @@ function agenda(d) {
 function health(d) {
   const x = d.diary; if (!x) return '<p class="empty">Keine Tagesvorlage gefunden.</p>';
   const goal = x.goal || 0, eaten = x.eaten || 0, left = goal - eaten;
-  const ses = [...st.files.keys()].filter((p) => p.startsWith(`${d.c.training}/Einheiten/`) && p.endsWith('.json')).sort();
   let train = '';
-  try {
-    const plan = JSON.parse(st.files.get(`${d.c.training}/plan.json`).text), ids = Object.keys(plan.days);
-    const last = ses.length ? JSON.parse(st.files.get(ses.at(-1)).text) : null;
-    const next = last ? ids[(ids.indexOf(last.day) + 1) % ids.length] : ids[0];
-    const ago = last ? v.daysBetween(v.isoDate(new Date(last.date)), d.t) : null;
-    train = `<div class="train"><div><b>Nächstes Training: Tag ${esc(next)}</b><small>${last ? `Zuletzt Tag ${esc(last.day)}, ${ago === 0 ? 'heute' : ago === 1 ? 'gestern' : `vor ${ago} Tagen`}` : 'Noch keine Einheit'}</small></div>${d.c.trainingApp ? `<a class="btn" href="${esc(d.c.trainingApp)}" target="_blank" rel="noopener">Starten</a>` : ''}</div>`;
-  } catch { /* keine Trainingsdaten */ }
+  const tr = training.summary(d);
+  if (tr) {
+    const { next, last, running: run } = tr, ago = last ? v.daysBetween(v.isoDate(new Date(last.date)), d.t) : null;
+    train = `<div class="train"><div><b>${run ? `Tag ${esc(run.day)} läuft` : `Nächstes Training: Tag ${esc(next)}`}</b><small>${last ? `Zuletzt Tag ${esc(last.day)}, ${ago === 0 ? 'heute' : ago === 1 ? 'gestern' : `vor ${ago} Tagen`}` : 'Noch keine Einheit'}</small></div><button class="primary" data-act="t-go" data-sub="${run ? 'workout' : 'preview'}" data-day="${esc(next)}">${run ? 'Weiter' : 'Starten'}</button></div>`;
+  }
   return `${goal ? `<div class="kcal"><p><b>${v.fmtNumber(eaten)}</b> von ${v.fmtNumber(goal)} kcal</p><progress max="${goal}" value="${Math.min(eaten, goal)}" aria-label="Kalorien"></progress><small>${left >= 0 ? `noch ${v.fmtNumber(left)}` : `${v.fmtNumber(-left)} drüber`}</small></div>` : ''}
     ${x.meals.length ? `<ul class="meals">${x.meals.map((m) => `<li>${inline(m)}</li>`).join('')}</ul>` : ''}
     <div class="supps">${x.supplements.map((s) => `<button data-act="supp" data-raw="${esc(s.raw)}" aria-pressed="${s.on}">${esc(s.name)}</button>`).join('')}</div>
@@ -139,7 +141,7 @@ const views = {
       capture = 'todo';
       const all = gs.flatMap((g) => g.items.map((i) => ({ i, g }))), cur = all.find((x) => x.i === picked) || all[0];
       const names = cur ? [...cur.i.matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1]).concat(cur.g.link || []) : [];
-      const path = names.map(resolveNote).find(Boolean);
+      const path = names.map(resolveNote).find((p) => p && kindOf(p) === 'note');
       const left = `${captureBox(d)}${gs.map((g) => card(g.title, `<ul class="todos">${g.items.map((i) => todoRow(i, i === cur.i)).join('')}</ul>`, { extra: `<span class="count">${g.items.length}</span>` })).join('') || '<p class="empty">Alles erledigt.</p>'}`;
       const right = cur ? `<div class="focus-todo"><p>${inline(cur.i)}</p><button class="primary" data-act="done" data-item="${esc(cur.i)}">Erledigt</button></div>${path ? noteArticle(d, path) : '<p class="empty">Zu dieser Aufgabe gehört noch keine Notiz.</p>'}` : '';
       return `<header class="top"><h1>Aufgaben</h1>${syncChip()}</header>${split(left, right, 'aufgaben', `todo ${cur?.i || ''}`)}`;
@@ -162,12 +164,12 @@ const views = {
       <div class="grid study"><div class="col">${card('Nächste 7 Tage', days.map((x, i) => `<details class="day"${i < 2 ? ' open' : ''}><summary>${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : esc(niceDate(x, { weekday: 'long' }))}<small>${esc(niceDate(x, { day: '2-digit', month: '2-digit' }))}</small></summary>${planBlock(d.plan, x)}</details>`).join(''))}</div><div class="col exams">${ex}</div></div>`;
   },
   gebet(d) { return prayerView(d); },
+  training(d) { return training.view(d, route); },
   wissen(d) {
-    const list = `<input id="q" type="search" placeholder="In allen Notizen suchen" aria-label="In allen Notizen suchen" autocomplete="off">
-      <div id="results">${results(d)}</div>`;
-    const head = `<header class="top"><h1>Wissen</h1>${syncChip()}</header>`;
-    if (!wide()) return head + list;
-    return head + split(list, route.path ? noteArticle(d, route.path) : '<p class="empty start">Wähle links eine Notiz oder such nach einem Begriff.</p>', `wissen ${query || listDir()}`, route.path || '');
+    const head = `<header class="top"><h1>Vault</h1>${syncChip()}</header>`, list = files.list(d, route, query, results);
+    if (!wide()) return head + files.stage() + list;
+    const right = files.hasStage() ? files.stage() : route.path ? noteArticle(d, route.path) : '<p class="empty start">Wähle links eine Datei. Hochladen geht auch per Ziehen auf einen Ordner.</p>';
+    return head + split(list, right, `wissen ${query}`, files.hasStage() ? 'upload' : route.path || '');
   },
   notiz(d) {
     if (wide()) return views.wissen(d);
@@ -178,6 +180,7 @@ const views = {
 };
 
 function noteArticle(d, path) {
+  if (kindOf(path) !== 'note') return files.article(path);
   const text = d.get(path);
   return `<article class="note-view"><p class="crumb">${esc(path.split('/').slice(0, -1).join(' › '))}</p>
       ${/^#\s/m.test(text || '') ? '' : `<h1>${esc(path.split('/').pop().replace(/\.md$/, ''))}</h1>`}${text == null ? '<p class="empty">Diese Notiz gibt es nicht mehr.</p>' : markdown(text)}</article>`;
@@ -185,7 +188,8 @@ function noteArticle(d, path) {
 
 function settings() {
   const s = st.settings, first = !s.token;
-  return `<header class="top"><h1>${first ? 'Mit dem Vault verbinden' : 'Mehr'}</h1>${first ? '' : syncChip()}</header>
+  const links = first ? '' : `<ul class="notes more-links">${MORE.map((k) => `<li><button data-act="go" data-to="${k}">${icon(k)}<b>${NAV.find((x) => x[0] === k)[1]}</b></button></li>`).join('')}</ul>`;
+  return `<header class="top"><h1>${first ? 'Mit dem Vault verbinden' : 'Mehr'}</h1>${first ? '' : syncChip()}</header>${links}
   ${card('Verbindung', `<form data-form="settings" class="settings">
     <label>GitHub-Name<input id="sOwner" value="${esc(s.owner)}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
     <label>Vault-Repo<input id="sRepo" value="${esc(s.repo)}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
@@ -195,7 +199,7 @@ function settings() {
   ${first ? '' : card('Dieses Gerät', `<p>${st.files.size} Dateien offline gespeichert${st.meta.syncedAt ? `, zuletzt abgeglichen ${esc(new Date(st.meta.syncedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }))}` : ''}.</p><button class="danger" data-act="wipe">Abmelden und Daten hier löschen</button>`)}
   ${first ? '' : card('Tastenkürzel', `<dl class="keys">${KEYS.map(([k, t]) => `<div><dt>${k.map((x) => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`).join('')}</dl>`, { cls: 'keycard' })}`;
 }
-const KEYS = [[['1', '–', '6'], 'Bereich wechseln'], [['N'], 'Gedanke festhalten'], [['T'], 'To-Do anlegen'], [['M'], 'Mahlzeit eintragen'], [['Strg', 'Enter'], 'Eingabe sichern'], [['/'], 'Suchen (auch Strg + K)'], [['↑', '↓'], 'In Listen bewegen'], [['Enter'], 'Öffnen'], [['X'], 'Gewählte Aufgabe abhaken'], [['Strg', 'Z'], 'Letzte Eingabe zurücknehmen'], [['Esc'], 'Eingabefeld verlassen'], [['?'], 'Diese Übersicht']];
+const KEYS = [[['1', '–', '7'], 'Bereich wechseln'], [['N'], 'Gedanke festhalten'], [['T'], 'To-Do anlegen'], [['M'], 'Mahlzeit eintragen'], [['Strg', 'Enter'], 'Eingabe sichern'], [['/'], 'Suchen (auch Strg + K)'], [['↑', '↓'], 'In Listen bewegen'], [['Enter'], 'Öffnen'], [['X'], 'Gewählte Aufgabe abhaken'], [['Strg', 'Z'], 'Letzte Eingabe zurücknehmen'], [['Esc'], 'Eingabefeld verlassen'], [['?'], 'Diese Übersicht']];
 
 /* ---------- Gebet ---------- */
 const deviceTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -270,19 +274,11 @@ setInterval(() => { // Restzeit nachführen; bei Gebetswechsel oder neuem Tag ga
 /* ---------- Wissen ---------- */
 const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
 const idx = new Map();
-const listDir = () => route.dir ?? (route.path ? route.path.replace(/[^/]+$/, '') : '');
 function results(d) {
-  const notes = [...st.files].filter(([p]) => p.endsWith('.md'));
+  const notes = [...st.files].filter(([p]) => p.endsWith('.md') && visible(p));
   const terms = fold(query).split(/\s+/).filter(Boolean);
   const link = (p, sub) => `<li><button data-act="open" data-path="${esc(p)}"${p === route.path ? ' aria-current="true"' : ''}><b>${esc(p.split('/').pop().replace(/\.md$/, ''))}</b><small>${sub}</small></button></li>`;
-  if (!terms.length) {
-    const dir = listDir();
-    const subs = new Set(), here = [];
-    for (const [p] of notes) { if (!p.startsWith(dir)) continue; const r = p.slice(dir.length); if (r.includes('/')) subs.add(r.split('/')[0]); else here.push(p); }
-    const de = (a, b) => a.localeCompare(b, 'de', { numeric: true });
-    return `${dir ? `<button class="back" data-act="dir" data-dir="${esc(dir.replace(/[^/]+\/$/, ''))}">‹ ${esc(dir.split('/').at(-2))}</button>` : ''}
-      <ul class="notes">${[...subs].sort(de).map((s) => `<li><button class="folder" data-act="dir" data-dir="${esc(`${dir}${s}/`)}"><b>${esc(s)}</b><small>${notes.filter(([p]) => p.startsWith(`${dir}${s}/`)).length} Notizen</small></button></li>`).join('')}${here.sort(de).map((p) => link(p, '')).join('')}</ul>`;
-  }
+  if (!terms.length) return files.browse(route);
   const hits = [];
   for (const [p, f] of notes) {
     let e = idx.get(p); if (e?.sha !== f.sha) { e = { sha: f.sha, title: fold(p.split('/').pop()), path: fold(p), body: fold(f.text) }; idx.set(p, e); }
@@ -290,21 +286,24 @@ function results(d) {
     for (const t of terms) { const n = e.title.includes(t) ? 40 : e.path.includes(t) ? 8 : 0; const b = e.body.split(t).length - 1; if (!n && !b) { score = -1; break; } score += n + Math.min(b, 12); }
     if (score > 0) hits.push({ p, f, score: score - (p.startsWith(d.c.diaryDir) ? 15 : 0) });
   }
+  for (const e of st.tree) if (kindOf(e.path) !== 'note' && terms.every((t) => fold(e.path).includes(t))) hits.push({ p: e.path, f: null, score: terms.every((t) => fold(e.path.split('/').pop()).includes(t)) ? 45 : 6 });
   hits.sort((a, b) => b.score - a.score);
   if (!hits.length) return `<p class="empty">Nichts gefunden für „${esc(query)}“.</p>`;
   return `<p class="note">${hits.length} Treffer</p><ul class="notes">${hits.slice(0, 40).map(({ p, f }) => {
+    if (!f) return link(p, esc(p.split('/').slice(0, -1).join(' › ')));
     const l = f.text.split('\n').find((x) => terms.some((t) => fold(x).includes(t)) && !/^(tags|---)/.test(x)) || '';
     let s = v.plain(l.replace(/^[>#\s|*-]+/, '').replace(/^\[[ xX]\]\s*/, '').replace(/[\s|]+$/, '').replace(/\s*\|\s*/g, ' · ')); const at = Math.max(0, fold(s).indexOf(terms[0]) - 40); s = (at ? '…' : '') + s.slice(at, at + 150);
     return link(p, `${esc(p.split('/').slice(0, -1).join(' › '))}<br>${esc(s)}`);
   }).join('')}</ul>`;
 }
+const anyFile = (n) => { const x = n.normalize('NFC').toLowerCase(); return st.tree.find((e) => { const p = e.path.normalize('NFC').toLowerCase(); return p === x || p.endsWith(`/${x}`); })?.path; };
 function resolveNote(name) {
   const n = name.split('#')[0].replace(/\.md$/, ''), md = [...st.files.keys()].filter((p) => p.endsWith('.md'));
-  return md.find((p) => p === `${n}.md`) || md.find((p) => p.endsWith(`/${n}.md`)) || md.find((p) => p.toLowerCase().endsWith(`/${n.toLowerCase()}.md`));
+  return md.find((p) => p === `${n}.md`) || md.find((p) => p.endsWith(`/${n}.md`)) || md.find((p) => p.toLowerCase().endsWith(`/${n.toLowerCase()}.md`)) || anyFile(name.split('#')[0]);
 }
 
 /* ---------- Rendern ---------- */
-function go(r, push = true) { route = r; if (r.name === 'heute') capture = 'gedanke'; if (push) history.pushState(r, ''); render(); window.scrollTo(0, 0); }
+function go(r, how = 'push') { route = r; if (r.name === 'heute') capture = 'gedanke'; history[how === 'replace' ? 'replaceState' : 'pushState'](r, ''); render(); window.scrollTo(0, 0); }
 function render() {
   if (!st.settings.token) route = { name: 'einstellungen' };
   const act = document.activeElement, sig = act?.dataset?.act ? JSON.stringify({ ...act.dataset }) : '', nth = sig ? [...view.querySelectorAll(`[data-act="${act.dataset.act}"]`)].indexOf(act) : -1;
@@ -312,18 +311,20 @@ function render() {
   const keep = [...view.querySelectorAll('input,textarea,select')].map((e) => [e.id, e.value]), focus = document.activeElement?.id, sel = document.activeElement?.selectionStart;
   const opened = [...view.querySelectorAll('details')].map((x) => x.open), was = view.dataset.route;
   const ready = st.config || route.name === 'einstellungen';
-  $('#nav').innerHTML = st.settings.token ? NAV.map(([k, l]) => `<button data-act="go" data-to="${k}"${route.name === k || (k === 'wissen' && route.name === 'notiz') ? ' aria-current="page"' : ''}>${icon(k)}<span>${l}</span><kbd aria-hidden="true">${NAV.findIndex((x) => x[0] === k) + 1}</kbd></button>`).join('') : '';
-  document.body.classList.toggle('no-nav', !st.settings.token);
-  view.innerHTML = (st.problem ? `<div class="problem" role="alert"><p>${esc(st.problem)}</p><button data-act="dismiss">Verstanden</button></div>` : '')
+  $('#nav').innerHTML = st.settings.token ? NAV.map(([k, l]) => `<button data-act="go" data-to="${k}" class="${MORE.includes(k) ? 'side-only' : k === 'einstellungen' && (MORE.includes(route.name) || route.name === 'notiz') ? 'holds' : k === 'training' && training.running() ? 'busy' : ''}"${route.name === k || (k === 'wissen' && route.name === 'notiz') ? ' aria-current="page"' : ''}>${icon(k)}<span>${l}</span><kbd aria-hidden="true">${NAV.findIndex((x) => x[0] === k) + 1}</kbd></button>`).join('') : '';
+  document.body.classList.toggle('no-nav', !st.settings.token); document.body.classList.toggle('training-live', training.isLive(route));
+  const html = (st.problem ? `<div class="problem" role="alert"><p>${esc(st.problem)}</p><button data-act="dismiss">Verstanden</button></div>` : '')
     + (ready ? views[route.name](route.name === 'einstellungen' ? null : data()) : `<header class="top"><h1>LifeOS</h1>${syncChip()}</header><p class="empty">Dein Vault wird zum ersten Mal geladen.</p>`);
+  paint(html);
   view.className = route.name === 'notiz' && wide() ? 'wissen' : route.name;
   document.body.classList.toggle('splitted', !!$('.split', view));
-  view.dataset.route = JSON.stringify(route) + capture;
+  view.dataset.route = JSON.stringify(route) + capture; training.mounted(); files.mounted(route); const y = window.scrollY;
   if (was === view.dataset.route) {
-    keep.forEach(([id, val]) => { const e = id && !/Pick$/.test(id) && document.getElementById(id); if (e && val) e.value = val; });
+    keep.forEach(([id, val]) => { const e = id && !/Pick$|^(kg|reps)-|^upDir$/.test(id) && document.getElementById(id); if (e && val) e.value = val; });
     view.querySelectorAll('details').forEach((x, i) => { if (opened[i] !== undefined) x.open = opened[i]; });
     if (focus) { const e = document.getElementById(focus); if (e) { e.focus({ preventScroll: true }); try { if (sel != null) e.setSelectionRange(sel, sel); } catch { /* select */ } } }
   }
+  if (was === view.dataset.route && window.scrollY !== y) window.scrollTo(0, y);
   const q = $('#q'); if (q && query && q.value !== query) q.value = query;
   view.querySelectorAll('[data-pane]').forEach((e) => { e.scrollTop = scrolls.get(e.dataset.pane) || 0; });
   if (sig && document.activeElement === document.body) { // Tastaturfokus auf demselben Element halten, sonst auf dem Nachrücker
@@ -331,6 +332,14 @@ function render() {
     (same.find((e) => JSON.stringify({ ...e.dataset }) === sig) || (JSON.parse(sig).act === 'done' ? same[Math.min(nth, same.length - 1)] : null))?.focus({ preventScroll: true });
   }
   view.querySelectorAll('[data-grow]').forEach((e) => { e.style.flexGrow = e.dataset.grow; });
+}
+
+/** Neu zeichnen. Ein geöffnetes PDF bleibt dabei stehen, sonst spränge es bei jedem Abgleich auf Seite 1. */
+function paint(html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const old = $('[data-live]', view), now = t.content.querySelector('[data-live]');
+  if (!old || !now || old.dataset.live !== now.dataset.live || !$('.split', view) !== !t.content.querySelector('.split')) { view.replaceChildren(t.content); return; }
+  for (const sel of ['.pane.list', '.top', '.problem']) { const a = $(sel, view), b = t.content.querySelector(sel); if (a && b) a.replaceWith(b); else if (a) a.remove(); else if (b) view.prepend(b); }
 }
 
 let toastTimer;
@@ -341,15 +350,16 @@ function toast(msg, undoId) {
 
 /* ---------- Ereignisse ---------- */
 const actions = {
+  ...training.actions, ...files.actions,
   go: (e) => go({ name: e.dataset.to }), pick: (e) => { picked = e.dataset.item; render(); }, sync: () => store.sync(), all: () => { showAll = !showAll; render(); },
   mode: (e) => { const t = $('#capText')?.value; capture = e.dataset.mode; render(); const n = $('#capText'); if (n) { n.value = t || ''; n.focus(); } },
   done: (e) => { const id = store.push({ type: 'todo.done', item: e.dataset.item, date: today() }); toast('Erledigt', id); },
   supp: (e) => store.push({ type: 'supp.set', raw: e.dataset.raw, on: e.getAttribute('aria-pressed') !== 'true', date: today() }),
   undo: (e) => { toast(store.undo(e.dataset.id) ? 'Rückgängig gemacht' : 'Schon gespeichert, bitte im Vault ändern'); },
   note: (e) => { const p = resolveNote(e.dataset.note); if (p) { if (wide() && route.name !== 'wissen' && route.name !== 'notiz') query = ''; go({ name: 'notiz', path: p }); } else toast('Diese Notiz gibt es noch nicht'); },
-  open: (e) => go({ name: 'notiz', path: e.dataset.path, dir: listDir() }), dir: (e) => go({ name: 'wissen', dir: e.dataset.dir, path: wide() ? route.path : undefined }),
+  open: (e) => go({ name: 'notiz', path: e.dataset.path }),
   expand: (e) => e.classList.toggle('clamp'), locate, back: () => history.back(), dismiss: () => { st.problem = ''; render(); },
-  wipe: async () => { if (confirm(st.outbox.length ? `${st.outbox.length} Eingaben sind noch nicht im Vault und gehen verloren. Trotzdem löschen?` : 'Token und gespeicherte Notizen auf diesem Gerät löschen? Der Vault bleibt unverändert.')) { await store.wipe(); location.reload(); } }
+  wipe: async () => { if (training.running() && !confirm('Ein Training läuft noch und geht dabei verloren. Trotzdem fortfahren?')) return; if (confirm(st.outbox.length ? `${st.outbox.length} Eingaben sind noch nicht im Vault und gehen verloren. Trotzdem löschen?` : 'Token und gespeicherte Notizen auf diesem Gerät löschen? Der Vault bleibt unverändert.')) { await store.wipe(); location.reload(); } }
 };
 document.addEventListener('click', (ev) => { const e = ev.target.closest('[data-act]'); if (!e) return; ev.preventDefault(); actions[e.dataset.act]?.(e); });
 document.addEventListener('submit', (ev) => {
@@ -368,10 +378,12 @@ document.addEventListener('submit', (ev) => {
   toast({ gedanke: 'In den Brain Dump gelegt', todo: 'To-Do angelegt', essen: 'Mahlzeit eingetragen' }[capture], id);
 });
 document.addEventListener('input', (ev) => {
+  if (training.onInput(ev.target) || files.onInput(ev.target)) return;
   if (ev.target.id === 'q') { query = ev.target.value; $('#results').innerHTML = results(data()); }
   if (ev.target.id === 'capText') { ev.target.style.height = 'auto'; ev.target.style.height = `${ev.target.scrollHeight}px`; }
 });
 document.addEventListener('change', (ev) => {
+  if (files.onChange(ev.target)) return;
   if (ev.target.id === 'cityPick' && ev.target.value) pickCity(ev.target.value);
   if (ev.target.id === 'ishaPick') { const { kind, ...p } = prayerPlace(st.config); store.savePlace({ ...p, kind: kind === 'default' ? 'city' : kind, at: p.at || new Date().toISOString(), ishaAngle: Number(ev.target.value) }); render(); }
 });
@@ -382,7 +394,7 @@ document.addEventListener('keydown', (ev) => {
 const startCapture = (mode) => { if (route.name !== 'heute' && !(mode === 'todo' && route.name === 'aufgaben')) go({ name: 'heute' }); capture = mode; render(); $('#capText')?.focus(); };
 const startSearch = () => { if (!$('#q')) go({ name: 'wissen' }); $('#q')?.focus(); $('#q')?.select(); };
 function moveInList(step) {
-  const items = [...view.querySelectorAll('.notes button, .pick')]; if (!items.length) return false;
+  const items = [...view.querySelectorAll('.notes button, .tree button, .pick')]; if (!items.length) return false;
   const at = items.indexOf(document.activeElement), cur = at >= 0 ? at : items.findIndex((e) => e.hasAttribute('aria-current'));
   if (at < 0 && document.activeElement?.closest?.('.pane.body')) return false; // dort scrollen die Pfeile den Text
   if (step < 0 && at === 0 && $('#q')) { $('#q').focus(); return true; }
@@ -398,8 +410,9 @@ document.addEventListener('keydown', (ev) => {
   if (mod) return;
   if (ev.key === 'Escape' && field) return run(() => ev.target.blur());
   if ((k === 'arrowdown' || k === 'arrowup') && (!field || (ev.target.id === 'q' && k === 'arrowdown'))) { if (moveInList(k === 'arrowdown' ? 1 : -1)) ev.preventDefault(); return; }
+  if ((k === 'arrowright' || k === 'arrowleft') && !field) { if (files.onArrow(document.activeElement, k === 'arrowright')) ev.preventDefault(); return; }
   if (field || ev.repeat) return;
-  if (/^[1-6]$/.test(k)) return run(() => go({ name: NAV[k - 1][0] }));
+  if (/^[1-7]$/.test(k)) return run(() => go({ name: NAV[k - 1][0] }));
   if (k === 'n') return run(() => startCapture('gedanke'));
   if (k === 't') return run(() => startCapture('todo'));
   if (k === 'm') return run(() => startCapture('essen'));
@@ -415,8 +428,14 @@ window.addEventListener('online', () => store.sync());
 document.addEventListener('visibilitychange', () => { if (st.settings.token && (!document.hidden || st.outbox.length)) store.sync(); });
 setInterval(() => { if (!document.hidden && st.settings.token) store.sync(); }, 120000);
 
-store.subscribe(render);
+// Während des Trainings zeichnet der Abgleich nur die Statusanzeige neu, damit nichts unter dem Finger springt
+let shownProblem = '';
+store.subscribe(() => { if (st.config) training.reconcile(data()); if (training.isLive(route) && view.classList.contains('training') && st.problem === shownProblem) { const c = $('.sync', view); if (c) c.outerHTML = syncChip(); return; } shownProblem = st.problem; render(); });
+training.init({ go, render, toast, syncChip, data });
+files.init({ go, render, toast, niceDay: (iso) => (iso === today() ? 'Heute' : iso === v.addDays(today(), -1) ? 'Gestern' : niceDate(iso, { weekday: 'long', day: 'numeric', month: 'long' })), show: () => (route.name === 'wissen' || (wide() && route.name === 'notiz') ? render() : go({ name: 'wissen' })) });
 await store.init();
+if (st.config) training.reconcile(data());
+if (training.running()) route = { name: 'training', sub: 'workout' };
 history.replaceState(route, ''); render();
 if (st.settings.token) store.sync();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((r) => r.active?.postMessage('shell')).catch(() => {});
