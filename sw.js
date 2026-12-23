@@ -1,6 +1,6 @@
 // App-Dateien offline verfügbar machen. Vault-Daten (GitHub-API) gehen nie über diesen Cache.
-const CACHE = 'lifeos-v5';
-const SHELL = ['./', 'index.html', 'style.css', 'manifest.json', 'icon-192.png', 'icon-512.png', 'js/app.js', 'js/store.js', 'js/vault.js', 'js/md.js', 'js/prayer.js', 'js/training.js', 'js/training-view.js', 'js/anim.js', 'js/files.js', 'js/files-view.js'];
+const CACHE = 'lifeos-v6';
+const SHELL = ['./', 'index.html', 'style.css', 'manifest.json', 'icon-192.png', 'icon-512.png', 'js/app.js', 'js/store.js', 'js/vault.js', 'js/md.js', 'js/prayer.js', 'js/training.js', 'js/training-view.js', 'js/anim.js', 'js/files.js', 'js/files-view.js', 'js/game.js', 'js/game-view.js', 'js/figure.js', 'js/figures.js'];
 // Immer frisch vom Server prüfen, damit nach einem Update nie alte und neue Dateien gemischt laufen
 const fill = () => caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))));
 self.addEventListener('install', (e) => e.waitUntil(fill().then(() => self.skipWaiting())));

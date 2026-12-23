@@ -2,6 +2,8 @@
    Regel für alle Änderungen: Wird die erwartete Stelle nicht gefunden, bricht die Funktion ab,
    statt zu raten. So kann keine Notiz beschädigt werden. */
 
+import { editGame, parseGame, missionOf, cleanMission, GameError, LOOK } from './game.js';
+
 export class VaultError extends Error {}
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -246,7 +248,9 @@ const sessionPaths = (op, cfg) => ['', '-2', '-3'].map((x) => `${cfg.training}/E
 export function opPaths(op, cfg) {
   if (op.type === 'training.save') return sessionPaths(op, cfg);
   const day = op.date ? [diaryPath(cfg.diaryDir, op.date), cfg.diaryIndex, cfg.diaryTemplate] : [];
-  if (op.type === 'todo.done') return [cfg.todo, ...day];
+  if (op.type === 'todo.done') return [cfg.todo, cfg.game, ...day];
+  if (op.type === 'mission.done') return [cfg.todo, cfg.game, ...day];
+  if (op.type === 'mission.set' || op.type === 'figure.set') return [cfg.game];
   if (op.type === 'todo.add') return [cfg.todo];
   if (op.type === 'brain.add') return [cfg.brainDump];
   if (op.type === 'supp.set' || op.type === 'meal.add') return day;
@@ -264,7 +268,20 @@ export function applyOp(files, op, cfg) {
     }
     return p;
   };
+  const game = (fn) => { try { files.set(cfg.game, editGame(files.get(cfg.game), fn)); } catch (e) { throw e instanceof GameError ? new VaultError(e.message) : e; } };
+  const listed = (text) => parseDiary(files.get(diaryPath(cfg.diaryDir, op.date)))?.done.some((x) => plain(x).includes(plain(text)));
   switch (op.type) {
+    case 'mission.set': // leerer Text nimmt die Mission zurück
+      game((g) => { const text = cleanMission(op.text); if (text) g.mission = { date: op.date, text, ...(op.ref ? { ref: op.ref } : {}) }; else delete g.mission; }); return null;
+    case 'mission.done': {
+      const now = missionOf(parseGame(files.get(cfg.game)), op.date); if (now?.text === op.text && now.done) return 'Mission war schon erfüllt';
+      const r = op.ref ? todoRemove(need(cfg.todo), op.ref) : { found: null }, item = r.found ? op.ref : op.text, link = r.found?.link && !/\[\[/.test(item) ? ` ([[${r.found.link}]])` : '';
+      if (now?.text === op.text) game((g) => { g.mission.done = true; });
+      if (r.found || !listed(op.text)) { const p = day(); files.set(p, diaryDone(files.get(p), `🎯 ${item}${link}`, r.found?.children)); }
+      if (r.found) files.set(cfg.todo, r.text);
+      return null;
+    }
+    case 'figure.set': if (!Object.hasOwn(LOOK, op.key) || !Object.hasOwn(LOOK[op.key][1], op.value)) throw new VaultError('Unbekannte Einstellung der Figur'); game((g) => { g.figur = op.key === 'figur' ? { figur: op.value } : { ...g.figur, [op.key]: op.value }; }); return null; // andere Figur: ihre eigenen Farben
     case 'training.save': {
       // Dieselbe Einheit (gleicher Start) nie doppelt, eine fremde Datei nie überschreiben
       const paths = sessionPaths(op, cfg), same = (p) => { try { return JSON.parse(files.get(p)).startedAt === op.session.startedAt; } catch { return false; } };
@@ -279,6 +296,7 @@ export function applyOp(files, op, cfg) {
       const p = day();
       files.set(p, diaryDone(files.get(p), op.item + link, r.found.children));
       files.set(cfg.todo, r.text);
+      const m = missionOf(parseGame(files.get(cfg.game)), op.date); if (m && !m.done && m.ref === op.item) game((g) => { g.mission.done = true; }); // Mission gleich mit erfüllt
       return null;
     }
     case 'todo.add': files.set(cfg.todo, todoAdd(need(cfg.todo), op.group, oneLine(op.text))); return null;

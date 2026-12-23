@@ -2,6 +2,7 @@ import { visible, kindOf } from './files.js';
 import * as v from './vault.js';
 import * as store from './store.js';
 import { esc, inline, markdown } from './md.js';
+import * as game from './game-view.js';
 import * as files from './files-view.js';
 import * as training from './training-view.js';
 import { NAMES, CITIES, LIMIT, prayerTimes, nextPrayer, isoIn } from './prayer.js';
@@ -13,7 +14,7 @@ let route = { name: 'heute' }, query = '', capture = 'gedanke', showAll = false;
 // Ab hier drei Spalten und geteilte Ansichten; schmaler gelten die Handy- und Tablet-Layouts
 const wideMq = matchMedia('(min-width: 1180px)');
 const wide = () => wideMq.matches;
-const fit = () => (wide() ? Math.max(4, Math.min(12, Math.floor((innerHeight - 370) / 60))) : 4); // so viele Aufgaben passen ohne Scrollen
+const fit = () => (wide() ? 12 : 4); // am PC kürzt squeeze() auf das, was ohne Scrollen passt
 let picked = null;
 const MORE = ['studium', 'wissen']; // am Handy unter „Mehr“, sonst in der Seitenleiste
 const today = () => v.isoDate(new Date());
@@ -49,6 +50,11 @@ const steps = (s) => `<ul class="steps">${v.splitSteps(s).map((x) => `<li>${inli
 const syncChip = () => `<button class="sync ${st.sync.kind}" data-act="sync" title="Jetzt abgleichen">${esc(st.sync.text || 'abgleichen')}</button>`;
 
 /* Maßkette: Klausuren als Bemaßung, Abstände in Tagen */
+/** Tracker einer Klausur: Notizname, Balken, nächster Schritt */
+function trackersOf(d, e) {
+  const all = [...st.files.keys()], dir = e.note && all.find((p) => p.startsWith(d.c.exams) && p.endsWith(`/${e.note}.md`))?.replace(/[^/]+$/, '');
+  return dir ? all.filter((p) => p.startsWith(dir) && /Tracker\.md$/.test(p)).map((p) => ({ note: p.split('/').pop().replace(/\.md$/, ''), ...v.parseTracker(st.files.get(p).text) })) : [];
+}
 function chain(d) {
   const ex = d.plan.exams.filter((e) => e.date >= d.t);
   if (!ex.length) return '';
@@ -56,9 +62,9 @@ function chain(d) {
   const segs = ex.map((e) => {
     const n = v.daysBetween(prev, e.date); prev = e.date;
     const total = v.daysBetween(d.t, e.date);
-    return `<li data-grow="${Math.max(3, Math.min(n, 24))}"><span class="gap">${n}</span><button data-act="note" data-note="${esc(e.note || '')}"><b>${esc(emoji(e, d.c))} ${esc(d.c.examShort?.[e.note] || e.name)}</b><small>${esc(niceDate(e.date))}<span class="in"> · in ${total} ${total === 1 ? 'Tag' : 'Tagen'}</span></small></button></li>`;
+    return `<li data-grow="${Math.max(3, Math.min(n, 24))}"><span class="gap">${n}</span><button data-act="note" data-note="${esc(e.note || '')}"><b>${esc(emoji(e, d.c))} ${esc(d.c.examShort?.[e.note] || e.name)}</b><small>${esc(niceDate(e.date))}<span class="in"> · in ${total} ${total === 1 ? 'Tag' : 'Tagen'}</span></small>${game.progressBar(trackersOf(d, e).flatMap((t) => t.bars))}</button></li>`;
   }).join('');
-  return `<section class="chain" aria-label="Tage bis zu den Klausuren"><ol><li class="now"><b>Heute</b></li>${segs}</ol></section>`;
+  return `<section class="chain" aria-label="Hauptmissionen: Tage bis zu den Klausuren"><ol><li class="now"><b>Heute</b><small>Hauptmissionen</small></li>${segs}</ol></section>`;
 }
 
 function planBlock(plan, iso) {
@@ -122,18 +128,15 @@ const views = {
   heute(d) {
     const open = d.todos.flatMap((g) => g.items.map((i) => ({ i, g })));
     const n = fit(), shown = showAll ? open : open.slice(0, n), w = wide();
-    const doneCard = d.hasDay && d.diary.done.length ? card('Heute geschafft', `<ul class="donelist">${d.diary.done.map((x) => `<li>${inline(x)}</li>`).join('')}</ul>`) : '';
-    return `<header class="top"><h1>${esc(niceDate(d.t, { weekday: 'long' }))}<span>${esc(niceDate(d.t, { day: 'numeric', month: 'long' }))}</span></h1>${w ? chain(d) : ''}${syncChip()}</header>
-    ${w ? '' : chain(d)}
-    <div class="grid today"><div class="col">
-      ${card('Lernplan', planBlock(d.plan, d.t) + (d.plan.daily ? `<p class="daily">Jeden Tag: ${esc(d.plan.daily)}</p>` : ''), { cls: 'lead' })}
-      ${w ? `${doneCard}</div><div class="col">` : ''}${captureBox(d)}
-      ${card('Offene Aufgaben', open.length ? `<ul class="todos">${shown.map((x) => todoItem(x.i)).join('')}</ul>${open.length > n ? `<button class="more" data-act="all">${showAll ? 'Weniger zeigen' : `Alle ${open.length} zeigen`}</button>` : ''}` : '<p class="empty">Alles erledigt.</p>')}
-    </div><div class="col">
-      ${card('Termine', agenda(d))}
-      ${card('Gesundheit', health(d))}
-      ${w ? '' : doneCard}
-    </div></div>`;
+    const fin = d.diary?.done || [];
+    const doneCard = d.hasDay && fin.length ? card('Heute geschafft', `<ul class="donelist">${fin.map((x) => `<li>${inline(x)}</li>`).join('')}</ul><button class="more" data-act="note" data-note="${esc(d.t)}" hidden></button>`, { cls: 'done-card' }) : '';
+    const mission = game.card(d, { training: !!training.running() });
+    const head = `<header class="top"><h1>${esc(niceDate(d.t, { weekday: 'long' }))}<span>${esc(niceDate(d.t, { day: 'numeric', month: 'long' }))}</span></h1>${w ? chain(d) : ''}${syncChip()}</header>`;
+    const plan = card('Lernplan', planBlock(d.plan, d.t) + (d.plan.daily ? `<p class="daily">Jeden Tag: ${esc(d.plan.daily)}</p>` : ''), { cls: 'lead' });
+    const tasks = card('Offene Aufgaben', open.length ? `<ul class="todos">${shown.map((x) => todoItem(x.i)).join('')}</ul>${open.length > n || w ? `<button class="more" data-act="all"${open.length > n || showAll ? '' : ' hidden'}>${showAll ? 'Weniger zeigen' : `Alle ${open.length} zeigen`}</button>` : ''}` : '<p class="empty">Alles erledigt.</p>', { cls: 'task-card' });
+    const dates = card('Termine', agenda(d)), body = card('Gesundheit', health(d));
+    return w ? `${head}<div class="grid today"><div class="col">${plan}${tasks}</div><div class="col mid">${mission}${captureBox(d)}${doneCard}</div><div class="col">${dates}${body}</div></div>`
+      : `${head}${mission}${chain(d)}<div class="grid today"><div class="col">${plan}${captureBox(d)}${tasks}</div><div class="col">${dates}${body}${doneCard}</div></div>`;
   },
   aufgaben(d) {
     const gs = d.todos.filter((g) => g.items.length);
@@ -151,13 +154,11 @@ const views = {
   },
   studium(d) {
     const ex = d.plan.exams.map((e) => {
-      const dir = e.note && [...st.files.keys()].find((p) => p.startsWith(d.c.exams) && p.endsWith(`/${e.note}.md`))?.replace(/[^/]+$/, '');
-      const tr = dir ? [...st.files.keys()].filter((p) => p.startsWith(dir) && /Tracker\.md$/.test(p)).map((p) => ({ note: p.split('/').pop().replace(/\.md$/, ''), ...v.parseTracker(st.files.get(p).text) })) : [];
-      const left = v.daysBetween(d.t, e.date);
-      return card(`${emoji(e, d.c)} ${e.name}`.trim(), `<p class="when">${esc(niceDate(e.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${e.time ? `, ${esc(e.time)} Uhr` : ''}</p>
+      const tr = trackersOf(d, e);
+      return card(`${emoji(e, d.c)} ${e.name}`.trim(), `<p class="m-kind">Hauptmission</p><p class="when">${esc(niceDate(e.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${e.time ? `, ${esc(e.time)} Uhr` : ''}</p>
         ${tr.map((t) => t.bars.map((b) => `<div class="bar"><span>${esc(b.label)}</span><progress max="${b.total}" value="${b.done}" aria-label="${esc(b.label)}"></progress><b>${b.done} / ${b.total}</b></div>`).join('') + (t.next ? `<p class="labeled"><span>Als Nächstes</span>${inline(t.next)}</p>` : '')).join('')}
         <p class="links"><a href="#" data-act="note" data-note="${esc(e.note || '')}">Notiz öffnen</a>${tr.map((t) => `<a href="#" data-act="note" data-note="${esc(t.note)}">${esc(t.note)}</a>`).join('')}</p>`,
-      { extra: `<span class="count">${left < 0 ? 'vorbei' : left === 0 ? 'heute' : `${left} ${left === 1 ? 'Tag' : 'Tage'}`}</span>` });
+      { extra: `<span class="count">${game.countdown(d.t, e.date)}</span>` });
     }).join('');
     const days = Array.from({ length: 7 }, (_, i) => v.addDays(d.t, i));
     return `<header class="top"><h1>Studium</h1>${syncChip()}</header>
@@ -189,7 +190,7 @@ function noteArticle(d, path) {
 function settings() {
   const s = st.settings, first = !s.token;
   const links = first ? '' : `<ul class="notes more-links">${MORE.map((k) => `<li><button data-act="go" data-to="${k}">${icon(k)}<b>${NAV.find((x) => x[0] === k)[1]}</b></button></li>`).join('')}</ul>`;
-  return `<header class="top"><h1>${first ? 'Mit dem Vault verbinden' : 'Mehr'}</h1>${first ? '' : syncChip()}</header>${links}
+  return `<header class="top"><h1>${first ? 'Mit dem Vault verbinden' : 'Mehr'}</h1>${first ? '' : syncChip()}</header>${links}${first || !st.config ? '' : game.editor(data())}
   ${card('Verbindung', `<form data-form="settings" class="settings">
     <label>GitHub-Name<input id="sOwner" value="${esc(s.owner)}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
     <label>Vault-Repo<input id="sRepo" value="${esc(s.repo)}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
@@ -318,7 +319,7 @@ function render() {
   paint(html);
   view.className = route.name === 'notiz' && wide() ? 'wissen' : route.name;
   document.body.classList.toggle('splitted', !!$('.split', view));
-  view.dataset.route = JSON.stringify(route) + capture; training.mounted(); files.mounted(route); const y = window.scrollY;
+  view.dataset.route = JSON.stringify(route) + capture; training.mounted(); files.mounted(route); squeeze(); const y = window.scrollY;
   if (was === view.dataset.route) {
     keep.forEach(([id, val]) => { const e = id && !/Pick$|^(kg|reps)-|^upDir$/.test(id) && document.getElementById(id); if (e && val) e.value = val; });
     view.querySelectorAll('details').forEach((x, i) => { if (opened[i] !== undefined) x.open = opened[i]; });
@@ -342,6 +343,19 @@ function paint(html) {
   for (const sel of ['.pane.list', '.top', '.problem']) { const a = $(sel, view), b = t.content.querySelector(sel); if (a && b) a.replaceWith(b); else if (a) a.remove(); else if (b) view.prepend(b); }
 }
 
+/** Am PC so viele Zeilen zeigen, wie ohne Scrollen passen. Aufgaben kürzen unten, Erledigtes oben (Neuestes bleibt). */
+function squeeze() {
+  const trim = (c, fromEnd, label, min) => {
+    if (!c) return; const li = [...c.querySelectorAll('li')], more = $('.more', c); if (!more) return;
+    li.forEach((x) => { x.hidden = false; }); const over = () => c.getBoundingClientRect().bottom + window.scrollY > innerHeight - 16;
+    if (!wide() || !over()) return; more.hidden = false;
+    for (let n = 0; n < li.length - min && over(); n++) { li[fromEnd ? li.length - 1 - n : n].hidden = true; label?.(more, n + 1, li.length); }
+  };
+  const done = $('.done-card .more', view); if (done) done.hidden = true;
+  if (!showAll) trim($('.task-card', view), true, null, 1);
+  trim($('.done-card', view), false, (b, n, all) => { b.textContent = n === all ? `${all} Sachen im Tagebuch ansehen` : `${n} weitere im Tagebuch`; }, 0);
+}
+
 let toastTimer;
 function toast(msg, undoId) {
   const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${undoId ? `<button data-act="undo" data-id="${esc(undoId)}">Rückgängig</button>` : ''}`; t.hidden = false;
@@ -350,10 +364,10 @@ function toast(msg, undoId) {
 
 /* ---------- Ereignisse ---------- */
 const actions = {
-  ...training.actions, ...files.actions,
+  ...training.actions, ...files.actions, ...game.actions,
   go: (e) => go({ name: e.dataset.to }), pick: (e) => { picked = e.dataset.item; render(); }, sync: () => store.sync(), all: () => { showAll = !showAll; render(); },
   mode: (e) => { const t = $('#capText')?.value; capture = e.dataset.mode; render(); const n = $('#capText'); if (n) { n.value = t || ''; n.focus(); } },
-  done: (e) => { const id = store.push({ type: 'todo.done', item: e.dataset.item, date: today() }); toast('Erledigt', id); },
+  done: (e) => { game.todoDone(e.dataset.item); const id = store.push({ type: 'todo.done', item: e.dataset.item, date: today() }); toast('Erledigt', id); },
   supp: (e) => store.push({ type: 'supp.set', raw: e.dataset.raw, on: e.getAttribute('aria-pressed') !== 'true', date: today() }),
   undo: (e) => { toast(store.undo(e.dataset.id) ? 'Rückgängig gemacht' : 'Schon gespeichert, bitte im Vault ändern'); },
   note: (e) => { const p = resolveNote(e.dataset.note); if (p) { if (wide() && route.name !== 'wissen' && route.name !== 'notiz') query = ''; go({ name: 'notiz', path: p }); } else toast('Diese Notiz gibt es noch nicht'); },
@@ -364,6 +378,7 @@ const actions = {
 document.addEventListener('click', (ev) => { const e = ev.target.closest('[data-act]'); if (!e) return; ev.preventDefault(); actions[e.dataset.act]?.(e); });
 document.addEventListener('submit', (ev) => {
   ev.preventDefault();
+  if (game.onSubmit(ev.target)) return;
   if (ev.target.dataset.form === 'settings') {
     const s = st.settings, tok = $('#sToken').value.trim();
     store.saveSettings({ ...s, owner: $('#sOwner').value.trim(), repo: $('#sRepo').value.trim(), token: tok || s.token });
@@ -383,7 +398,7 @@ document.addEventListener('input', (ev) => {
   if (ev.target.id === 'capText') { ev.target.style.height = 'auto'; ev.target.style.height = `${ev.target.scrollHeight}px`; }
 });
 document.addEventListener('change', (ev) => {
-  if (files.onChange(ev.target)) return;
+  if (files.onChange(ev.target) || game.onChange(ev.target)) return;
   if (ev.target.id === 'cityPick' && ev.target.value) pickCity(ev.target.value);
   if (ev.target.id === 'ishaPick') { const { kind, ...p } = prayerPlace(st.config); store.savePlace({ ...p, kind: kind === 'default' ? 'city' : kind, at: p.at || new Date().toISOString(), ishaAngle: Number(ev.target.value) }); render(); }
 });
@@ -422,7 +437,7 @@ document.addEventListener('keydown', (ev) => {
 });
 wideMq.addEventListener('change', () => render());
 let lastFit = fit();
-window.addEventListener('resize', () => { const n = fit(); if (n !== lastFit) { lastFit = n; render(); } });
+window.addEventListener('resize', () => { const n = fit(); if (n !== lastFit) { lastFit = n; render(); } else squeeze(); });
 window.addEventListener('popstate', (ev) => { route = ev.state || { name: 'heute' }; render(); });
 window.addEventListener('online', () => store.sync());
 document.addEventListener('visibilitychange', () => { if (st.settings.token && (!document.hidden || st.outbox.length)) store.sync(); });
@@ -432,6 +447,7 @@ setInterval(() => { if (!document.hidden && st.settings.token) store.sync(); }, 
 let shownProblem = '';
 store.subscribe(() => { if (st.config) training.reconcile(data()); if (training.isLive(route) && view.classList.contains('training') && st.problem === shownProblem) { const c = $('.sync', view); if (c) c.outerHTML = syncChip(); return; } shownProblem = st.problem; render(); });
 training.init({ go, render, toast, syncChip, data });
+game.init({ render, toast, today, data });
 files.init({ go, render, toast, niceDay: (iso) => (iso === today() ? 'Heute' : iso === v.addDays(today(), -1) ? 'Gestern' : niceDate(iso, { weekday: 'long', day: 'numeric', month: 'long' })), show: () => (route.name === 'wissen' || (wide() && route.name === 'notiz') ? render() : go({ name: 'wissen' })) });
 await store.init();
 if (st.config) training.reconcile(data());
