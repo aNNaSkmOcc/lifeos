@@ -5,10 +5,17 @@ import { figure } from './figure.js';
 import { plain, daysBetween, missionsFor, sidePlan, sameMission } from './vault.js';
 import { esc } from './md.js';
 
-let ui, picking = false, freshUntil = 0;
+let ui, picking = false, freshUntil = 0, cheerUntil = 0;
 const read = (d) => G.parseGame(d.get(d.c.game));
-const isFresh = () => Date.now() < freshUntil;
-function cheer() { freshUntil = Date.now() + 2600; setTimeout(() => ui.render(), 2700); }
+/** Jubel nach dem Abhaken: erst springt die Figur (fresh), dann feiert sie weiter. Eine Hauptmission feiert länger und holt die Figur ins Bild. */
+function cheer(main = false) {
+  const long = main ? 12000 : 6000; freshUntil = Date.now() + 2600; cheerUntil = Math.max(cheerUntil, Date.now() + long);
+  for (const t of [2700, long + 100]) setTimeout(() => ui.render(), t);
+  if (main) setTimeout(() => { const h = document.querySelector('.hero'); if (h && h.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 0);
+}
+
+/** Rückgängig beendet den Jubel. */
+export const calm = () => { freshUntil = cheerUntil = 0; };
 
 /** Alles, was heute ansteht: Hauptmissionen, dazu geplante und eigene Nebenmissionen. Nichts erscheint doppelt. */
 export function missions(d) {
@@ -21,10 +28,10 @@ export function missions(d) {
 
 /** Die Figur frei in der Mitte. Der Stempel liegt kurz über ihr, damit beim Abhaken nichts springt. */
 export function hero(d, { training = false } = {}) {
-  const { main, side, free } = missions(d), next = main.find((m) => !m.done) || side.find((m) => !m.done), all = main.length > 0 && main.every((m) => m.done), fresh = isFresh();
-  const scene = G.sceneFor({ mission: next?.text, fresh, done: all && !next, training, exam: d.plan.exams.some((e) => e.date === d.t), free, hour: new Date().getHours() });
+  const { main, side, free } = missions(d), next = main.find((m) => !m.done) || side.find((m) => !m.done), all = main.length > 0 && main.every((m) => m.done), fresh = Date.now() < freshUntil, cheering = Date.now() < cheerUntil;
+  const scene = G.sceneFor({ mission: next?.text, fresh: cheering, done: all, training, exam: d.plan.exams.some((e) => e.date === d.t), free, hour: new Date().getHours() });
   const stamp = (text, cls = '') => `<p class="stamp${cls}" role="status"><span>${text}</span></p>`;
-  return `<section class="hero${fresh ? ' fresh' : ''}" aria-label="Deine Figur">${figure(G.lookOf(read(d)), scene)}${all ? stamp('Hauptmissionen erfüllt') : fresh ? stamp('Mission erfüllt', ' over') : ''}</section>`;
+  return `<section class="hero${fresh ? ' fresh' : ''}" aria-label="Deine Figur">${figure(G.lookOf(read(d)), scene)}${all ? stamp('Hauptmissionen erfüllt') : cheering ? stamp('Mission erfüllt', ' over') : ''}</section>`;
 }
 
 const quest = (x, act, extra = '') => { const [text, own] = x.note === undefined ? G.splitNote(x.text) : [x.text, x.note], data = `data-text="${esc(x.text)}"${x.ref ? ` data-ref="${esc(x.ref)}"` : ''}`;
@@ -66,7 +73,7 @@ export function progressBar(bars) {
 export const countdown = (from, to) => { const n = daysBetween(from, to); return n < 0 ? 'geschrieben' : n === 0 ? 'heute' : `${n} ${n === 1 ? 'Tag' : 'Tage'}`; };
 
 const add = (text, ref) => { const t = G.cleanMission(text); if (!t) return; picking = false; ui.toast('Nebenmission angenommen', store.push({ type: 'side.add', date: ui.today(), text: t, ...(ref ? { ref } : {}) })); };
-const done = (type, { text, ref }) => { cheer(); ui.toast('Steht im Tagebuch', store.push({ type, date: ui.today(), text, ...(ref ? { ref } : {}) })); };
+const done = (type, { text, ref }) => { cheer(type === 'main.done'); ui.toast('Steht im Tagebuch', store.push({ type, date: ui.today(), text, ...(ref ? { ref } : {}) })); };
 export const actions = {
   'q-pick': () => { picking = !picking; ui.render(); if (picking && matchMedia('(pointer: fine)').matches) document.querySelector('#mText')?.focus(); },
   'q-take': (e) => add(e.dataset.text, e.dataset.ref),

@@ -370,7 +370,7 @@ const actions = {
   mode: (e) => { const t = $('#capText')?.value; capture = e.dataset.mode; render(); const n = $('#capText'); if (n) { n.value = t || ''; n.focus(); } },
   done: (e) => { game.todoDone(e.dataset.item); const id = store.push({ type: 'todo.done', item: e.dataset.item, date: today() }); toast('Erledigt', id); },
   supp: (e) => store.push({ type: 'supp.set', raw: e.dataset.raw, on: e.getAttribute('aria-pressed') !== 'true', date: today() }),
-  undo: (e) => { toast(store.undo(e.dataset.id) ? 'Rückgängig gemacht' : 'Schon gespeichert, bitte im Vault ändern'); },
+  undo: (e) => { game.calm(); toast(store.undo(e.dataset.id) ? 'Rückgängig gemacht' : 'Schon gespeichert, bitte im Vault ändern'); },
   note: (e) => { const p = resolveNote(e.dataset.note); if (p) { if (wide() && route.name !== 'wissen' && route.name !== 'notiz') query = ''; go({ name: 'notiz', path: p }); } else toast('Diese Notiz gibt es noch nicht'); },
   open: (e) => go({ name: 'notiz', path: e.dataset.path }),
   expand: (e) => e.classList.toggle('clamp'), locate, back: () => history.back(), dismiss: () => { st.problem = ''; render(); },
