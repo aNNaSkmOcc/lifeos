@@ -2,7 +2,7 @@
 import * as G from './game.js';
 import * as store from './store.js';
 import { figure } from './figure.js';
-import { plain, splitSteps, planFor, daysBetween } from './vault.js';
+import { plain, splitSteps, planFor, daysBetween, sameMission } from './vault.js';
 import { esc } from './md.js';
 
 let ui, picking = false, freshUntil = 0;
@@ -12,18 +12,19 @@ function planSteps(d) {
   const p = planFor(d.plan, d.t), rows = p.main.length ? [...p.main, ...p.extra] : p.extra;
   return rows.filter((r) => !r.done).flatMap((r) => r.parts).flatMap((x) => splitSteps(x.text)).map(plain).filter(Boolean);
 }
-const ideas = (d) => G.suggestions(planSteps(d), d.todos.flatMap((g) => g.items).map((item) => ({ item, text: plain(item) })));
+/** Was heute schon erledigt ist, wird nicht noch einmal vorgeschlagen. */
+const ideas = (d) => { const fin = d.diary?.done || []; return G.suggestions(planSteps(d), d.todos.flatMap((g) => g.items).map((item) => ({ item, text: plain(item) })), 3, (t) => fin.some((x) => sameMission(x, t))); };
 
 export function card(d, { training = false } = {}) {
   const game = read(d), m = G.missionOf(game, d.t), done = !!m?.done, fresh = done && Date.now() < freshUntil;
   const scene = G.sceneFor({ mission: m?.text, done, training, exam: d.plan.exams.some((e) => e.date === d.t), plan: planSteps(d)[0] || '', hour: new Date().getHours() });
-  const list = picking && !done ? ideas(d) : [];
+  const list = picking ? ideas(d) : [];
   const group = (from, title) => { const x = list.filter((i) => i.from === from); return x.length ? `<p class="m-src">${title}</p><ul>${x.map((i) => `<li><button type="button" data-act="g-take" data-text="${esc(i.text)}"${i.ref ? ` data-ref="${esc(i.ref)}"` : ''}><span>${esc(i.text)}</span></button></li>`).join('')}</ul>` : ''; };
-  const body = done ? `<h2 title="${esc(m.text)}">${esc(m.text)}</h2><p class="stamp" role="status"><span>Mission erfüllt</span></p>`
+  const body = done ? `<h2 title="${esc(m.text)}">${esc(m.text)}</h2><p class="stamp" role="status"><span>Mission erfüllt</span></p><div class="m-act"><button class="m-next" data-act="g-pick" aria-expanded="${picking}">${picking ? 'Schließen' : 'Noch eine Mission'}</button></div>`
     : m ? `<h2 title="${esc(m.text)}">${esc(m.text)}</h2><div class="m-act"><button class="primary" data-act="g-done">Erledigt</button><button class="m-alt" data-act="g-pick" aria-expanded="${picking}">${picking ? 'Schließen' : 'Ändern'}</button></div>`
       : `<h2>Was zählt heute?</h2><div class="m-act"><button class="primary" data-act="g-pick" aria-expanded="${picking}">${picking ? 'Schließen' : 'Mission wählen'}</button></div>`;
   return `<section class="mission${done ? ' done' : ''}${fresh ? ' fresh' : ''}" aria-label="Tagesmission">${figure(G.lookOf(game), scene)}<p class="m-label">Tagesmission</p>${body}
-    ${picking && !done ? `<form class="m-pick" data-form="mission"><div class="row"><input id="mText" maxlength="160" placeholder="Eine Sache für heute" aria-label="Eigene Mission" autocomplete="off" enterkeyhint="done"><button class="primary">Los</button></div>${group('plan', 'Aus dem Lernplan')}${group('todo', 'Aus deinen Aufgaben')}${m ? '<button type="button" class="more" data-act="g-clear">Heute ohne Mission</button>' : ''}</form>` : ''}</section>`;
+    ${picking ? `<form class="m-pick" data-form="mission"><div class="row"><input id="mText" maxlength="160" placeholder="${done ? 'Was kommt als Nächstes?' : 'Eine Sache für heute'}" aria-label="Eigene Mission" autocomplete="off" enterkeyhint="done"><button class="primary">Los</button></div>${group('plan', 'Aus dem Lernplan')}${group('todo', 'Aus deinen Aufgaben')}${m && !done ? '<button type="button" class="more" data-act="g-clear">Heute ohne Mission</button>' : ''}</form>` : ''}</section>`;
 }
 
 export function editor(d) {

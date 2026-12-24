@@ -2,7 +2,7 @@
    Regel für alle Änderungen: Wird die erwartete Stelle nicht gefunden, bricht die Funktion ab,
    statt zu raten. So kann keine Notiz beschädigt werden. */
 
-import { editGame, parseGame, missionOf, cleanMission, GameError, LOOK } from './game.js';
+import { editGame, parseGame, missionOf, cleanMission, doneText, GameError, LOOK } from './game.js';
 
 export class VaultError extends Error {}
 
@@ -257,6 +257,9 @@ export function opPaths(op, cfg) {
   throw new VaultError(`Unbekannte Änderung: ${op.type}`);
 }
 
+/** Steht genau diese Mission schon da? Nur ganze Einträge zählen, „Recht“ ist nicht „Recht: Folien 03“. */
+export const sameMission = (entry, text) => plain(doneText(entry)) === plain(text);
+
 /** files: Map Pfad → Text (undefined = gibt es nicht). Ändert die Map, gibt einen Hinweis oder null zurück. */
 export function applyOp(files, op, cfg) {
   const need = (p) => { const t = files.get(p); if (t == null) throw new VaultError(`${p} nicht gefunden`); return t; };
@@ -269,15 +272,15 @@ export function applyOp(files, op, cfg) {
     return p;
   };
   const game = (fn) => { try { files.set(cfg.game, editGame(files.get(cfg.game), fn)); } catch (e) { throw e instanceof GameError ? new VaultError(e.message) : e; } };
-  const listed = (text) => parseDiary(files.get(diaryPath(cfg.diaryDir, op.date)))?.done.some((x) => plain(x).includes(plain(text)));
+  const listed = (text) => (parseDiary(files.get(diaryPath(cfg.diaryDir, op.date)))?.done || []).some((x) => sameMission(x, text));
   switch (op.type) {
     case 'mission.set': // leerer Text nimmt die Mission zurück
       game((g) => { const text = cleanMission(op.text); if (text) g.mission = { date: op.date, text, ...(op.ref ? { ref: op.ref } : {}) }; else delete g.mission; }); return null;
     case 'mission.done': {
       const now = missionOf(parseGame(files.get(cfg.game)), op.date); if (now?.text === op.text && now.done) return 'Mission war schon erfüllt';
       const r = op.ref ? todoRemove(need(cfg.todo), op.ref) : { found: null }, item = r.found ? op.ref : op.text, link = r.found?.link && !/\[\[/.test(item) ? ` ([[${r.found.link}]])` : '';
-      if (now?.text === op.text) game((g) => { g.mission.done = true; });
-      if (r.found || !listed(op.text)) { const p = day(); files.set(p, diaryDone(files.get(p), `🎯 ${item}${link}`, r.found?.children)); }
+      const open = now?.text === op.text; if (open) game((g) => { g.mission.done = true; });
+      if (r.found || (open && !op.ref) || !listed(op.text)) { const p = day(); files.set(p, diaryDone(files.get(p), `🎯 ${item}${link}`, r.found?.children)); }
       if (r.found) files.set(cfg.todo, r.text);
       return null;
     }

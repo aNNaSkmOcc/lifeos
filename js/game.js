@@ -1,11 +1,14 @@
 /* Tagesmission und Minifigur: reine Logik. Gespeichert in spiel.json neben lifeos.json, damit alle Geräte dasselbe zeigen.
-   Bewusst ohne Punkte, Level oder Serien. Eine Mission gilt nur für ihren Tag und verschwindet danach kommentarlos. */
+   Bewusst ohne Punkte, Level oder Serien. Eine Mission gilt nur für ihren Tag und verschwindet danach kommentarlos.
+   Es gibt immer nur eine offene Mission. Nach dem Erfüllen ist freiwillig eine weitere möglich, die erfüllte steht dann schon im Tagebuch. */
 import { FIGURES, COLORS } from './figures.js';
 
 export class GameError extends Error {}
 export function parseGame(text) { if (text == null) return {}; try { const g = JSON.parse(text); return g && typeof g === 'object' && !Array.isArray(g) ? g : {}; } catch { return {}; } }
 /** Mission von heute oder null. Alte Missionen gibt es für die App nicht mehr. */
 export const missionOf = (game, today) => (game.mission?.date === today && game.mission.text ? game.mission : null);
+/** Eintrag unter „Erledigt“ ohne Zielscheibe und angehängten Notiz-Link. */
+export const doneText = (s) => String(s ?? '').replace(/^🎯\s*/u, '').replace(/\s*\(\[\[[^\]]*\]\]\)$/, '').trim();
 export const cleanMission = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
 
 /** Änderung an spiel.json. Unlesbare Datei nie überschreiben. */
@@ -17,9 +20,9 @@ export function editGame(text, fn) {
 /** „(Ferien) Block 3 h: Recht …“ → „Recht …“: eine Mission braucht nur die Sache selbst. */
 const bare = (s) => { const t = s.replace(/^\([^)]*\)\s*/, '').replace(/^Block\s[^:]{1,20}:\s*/i, '').replace(/^(danach|dann)\s+/i, ''); return t || s; };
 /** Vorschläge aus Lernplan und To-Dos, ohne Pausen und Doppeltes. */
-export function suggestions(steps, todos, max = 3) {
-  const plan = steps.map(cleanMission).filter((s) => s && !/^(\(.*\)\s*)?frei\b/i.test(s)).slice(0, max).map((s) => ({ text: bare(s), from: 'plan' }));
-  return [...plan, ...todos.slice(0, max).map((t) => ({ text: cleanMission(t.text), ref: t.item, from: 'todo' }))];
+export function suggestions(steps, todos, max = 3, isDone = () => false) {
+  const plan = steps.map(cleanMission).filter((s) => s && !/^(\(.*\)\s*)?(abend\s+)?frei\b/i.test(s)).map((s) => ({ text: bare(s), from: 'plan' })).filter((s) => !isDone(s.text)).slice(0, max);
+  return [...plan, ...todos.filter((t) => !isDone(t.text)).slice(0, max).map((t) => ({ text: cleanMission(t.text), ref: t.item, from: 'todo' }))];
 }
 
 const SPORT = /training|gym|sport|krafttrain|beinpresse|joggen|laufen|spazier|schwimm|fußball/i;
