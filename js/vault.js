@@ -2,7 +2,7 @@
    Regel für alle Änderungen: Wird die erwartete Stelle nicht gefunden, bricht die Funktion ab,
    statt zu raten. So kann keine Notiz beschädigt werden. */
 
-import { editGame, parseGame, missionOf, cleanMission, doneText, GameError, LOOK } from './game.js';
+import { editGame, parseGame, sideOf, droppedOf, isPast, cleanMission, doneText, bare, splitNote, isFree, GameError, LOOK } from './game.js';
 
 export class VaultError extends Error {}
 
@@ -249,16 +249,19 @@ export function opPaths(op, cfg) {
   if (op.type === 'training.save') return sessionPaths(op, cfg);
   const day = op.date ? [diaryPath(cfg.diaryDir, op.date), cfg.diaryIndex, cfg.diaryTemplate] : [];
   if (op.type === 'todo.done') return [cfg.todo, cfg.game, ...day];
-  if (op.type === 'mission.done') return [cfg.todo, cfg.game, ...day];
-  if (op.type === 'mission.set' || op.type === 'figure.set') return [cfg.game];
+  if (op.type === 'main.done') return day;
+  if (op.type === 'side.done' || op.type === 'mission.done') return [cfg.todo, cfg.game, ...day];
+  if (['side.add', 'side.drop', 'mission.set', 'figure.set'].includes(op.type)) return [cfg.game];
   if (op.type === 'todo.add') return [cfg.todo];
   if (op.type === 'brain.add') return [cfg.brainDump];
   if (op.type === 'supp.set' || op.type === 'meal.add') return day;
   throw new VaultError(`Unbekannte Änderung: ${op.type}`);
 }
 
+/** Der Kern einer Mission, ohne Zielscheibe, Notiz-Link, „Block 3 h:“ und Klammer am Ende. */
+const core = (s) => splitNote(bare(plain(doneText(s))))[0];
 /** Steht genau diese Mission schon da? Nur ganze Einträge zählen, „Recht“ ist nicht „Recht: Folien 03“. */
-export const sameMission = (entry, text) => plain(doneText(entry)) === plain(text);
+export const sameMission = (entry, text) => core(entry) === core(text);
 
 /** files: Map Pfad → Text (undefined = gibt es nicht). Ändert die Map, gibt einen Hinweis oder null zurück. */
 export function applyOp(files, op, cfg) {
@@ -272,15 +275,29 @@ export function applyOp(files, op, cfg) {
     return p;
   };
   const game = (fn) => { try { files.set(cfg.game, editGame(files.get(cfg.game), fn)); } catch (e) { throw e instanceof GameError ? new VaultError(e.message) : e; } };
+  const side = (fn, drop = []) => { const now = parseGame(files.get(cfg.game)); if (isPast(now, op.date)) return; game((g) => { const items = fn(sideOf(g, op.date)), weg = [...droppedOf(g, op.date), ...drop]; delete g.mission; if (items.length || weg.length) g.neben = { date: op.date, items, ...(weg.length ? { weg } : {}) }; else delete g.neben; }); };
   const listed = (text) => (parseDiary(files.get(diaryPath(cfg.diaryDir, op.date)))?.done || []).some((x) => sameMission(x, text));
   switch (op.type) {
-    case 'mission.set': // leerer Text nimmt die Mission zurück
-      game((g) => { const text = cleanMission(op.text); if (text) g.mission = { date: op.date, text, ...(op.ref ? { ref: op.ref } : {}) }; else delete g.mission; }); return null;
-    case 'mission.done': {
-      const now = missionOf(parseGame(files.get(cfg.game)), op.date); if (now?.text === op.text && now.done) return 'Mission war schon erfüllt';
+    case 'mission.set': // Tagesmission früherer Versionen, kann noch in der Warteschlange stehen
+      if (isPast(parseGame(files.get(cfg.game)), op.date)) return null;
+      game((g) => { if (g.mission && !g.mission.done) delete g.mission; });
+      return op.text ? applyOp(files, { ...op, type: 'side.add' }, cfg) : null;
+    case 'side.add': {
+      const text = cleanMission(op.text), g = parseGame(files.get(cfg.game)); if (!text || isPast(g, op.date)) return null;
+      if (sideOf(g, op.date).some((x) => !x.done && x.text === text)) return 'Nebenmission gibt es schon';
+      side((items) => [...items, { text, ...(op.ref ? { ref: op.ref } : {}) }]); return null;
+    }
+    case 'side.drop': side((items) => { const i = items.findIndex((x) => !x.done && x.text === op.text); return items.filter((_, n) => n !== i); }, op.planned && !droppedOf(parseGame(files.get(cfg.game)), op.date).includes(op.text) ? [op.text] : []); return null;
+    case 'main.done': {
+      if (listed(op.text)) return 'Mission war schon erfüllt';
+      const p = day(); files.set(p, diaryDone(files.get(p), `🎯 ${cleanMission(op.text)}`)); return null;
+    }
+    case 'mission.done': case 'side.done': {
+      const now = sideOf(parseGame(files.get(cfg.game)), op.date), at = now.findIndex((x) => !x.done && x.text === op.text);
+      if (at < 0 && now.some((x) => x.text === op.text)) return 'Mission war schon erfüllt';
       const r = op.ref ? todoRemove(need(cfg.todo), op.ref) : { found: null }, item = r.found ? op.ref : op.text, link = r.found?.link && !/\[\[/.test(item) ? ` ([[${r.found.link}]])` : '';
-      const open = now?.text === op.text; if (open) game((g) => { g.mission.done = true; });
-      if (r.found || (open && !op.ref) || !listed(op.text)) { const p = day(); files.set(p, diaryDone(files.get(p), `🎯 ${item}${link}`, r.found?.children)); }
+      if (at >= 0) side((items) => items.map((x, i) => (i === at ? { ...x, done: true } : x)));
+      if (r.found || (at >= 0 && !op.ref) || !listed(op.text)) { const p = day(); files.set(p, diaryDone(files.get(p), `🎯 ${item}${link}`, r.found?.children)); }
       if (r.found) files.set(cfg.todo, r.text);
       return null;
     }
@@ -299,7 +316,7 @@ export function applyOp(files, op, cfg) {
       const p = day();
       files.set(p, diaryDone(files.get(p), op.item + link, r.found.children));
       files.set(cfg.todo, r.text);
-      const m = missionOf(parseGame(files.get(cfg.game)), op.date); if (m && !m.done && m.ref === op.item) game((g) => { g.mission.done = true; }); // Mission gleich mit erfüllt
+      if (sideOf(parseGame(files.get(cfg.game)), op.date).some((x) => !x.done && x.ref === op.item)) side((items) => items.map((x) => (x.ref === op.item ? { ...x, done: true } : x))); // Nebenmission gleich mit erfüllt
       return null;
     }
     case 'todo.add': files.set(cfg.todo, todoAdd(need(cfg.todo), op.group, oneLine(op.text))); return null;
@@ -378,6 +395,37 @@ export function planFor(plan, iso) {
     main: rows.filter((r) => r.main), extra: rows.filter((r) => !r.main), weeks: plan.weeks.filter(hit),
     rhythm: plan.rhythm[['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][fromIso(iso).getDay()]] || []
   };
+}
+
+/** Hauptmissionen eines Tages aus dem Lernplan: { free, items: [{ text, note, done }] }.
+    Der Tagesplan geht vor, sonst gilt die Zeile „Fach“ aus dem Wochenrhythmus. Steht dort nur „Kapitel-Slot“ oder „CAD“,
+    kommt der genaue Inhalt aus dem jeweiligen Fahrplan. done: Einträge unter „Erledigt“ auf der Tagesseite. */
+export function missionsFor(plan, iso, done = []) {
+  const p = planFor(plan, iso), split = (parts) => parts.flatMap((x) => splitSteps(x.text)).map(plain).filter(Boolean);
+  const rows = p.main.length ? p.main.map((r) => ({ done: r.done, steps: split(r.parts) })) : [{ done: false, steps: split(p.rhythm.filter((x) => /^Fach/i.test(x.label))) }];
+  const open = rows.filter((r) => r.steps.length && !isFree(r.steps[0]));
+  if (p.main.length && !open.length) return { free: true, items: [] };
+  const items = open.flatMap((r) => r.steps.filter((s) => !isFree(s)).map((s) => ({ raw: s, done: r.done })));
+  for (const r of p.extra) {
+    const steps = split(r.parts).filter((s) => !isFree(s)); if (!steps.length) continue;
+    const kind = [/Kapitel-?Slot/i, /\bCAD\b/].find((k) => k.test(r.source)), at = kind ? items.findIndex((x) => !x.exact && kind.test(x.raw)) : -1;
+    const exact = { raw: steps[0], more: steps.slice(1).join(' · '), done: r.done, exact: true };
+    if (at < 0) items.push(exact);
+    else if (p.main.length && kind.test('CAD')) items[at].done ||= r.done; // der Tagesplan nennt die Videos schon selbst
+    else items[at] = { ...exact, done: r.done || items[at].done };
+  }
+  const out = [];
+  for (const x of items) {
+    const [text, note] = splitNote(bare(x.raw)); if (out.some((y) => sameMission(y.text, text))) continue;
+    out.push({ text, note: [note, x.more].filter(Boolean).join(' · '), done: x.done || done.some((e) => sameMission(e, text)) });
+  }
+  return { free: false, items: out };
+}
+
+/** Geplante Nebenmissionen eines Tages aus Zeilen wie „- 2026-12-25 (Fr): Spaziergang · Oma anrufen“. null = nichts geplant, [] = bewusst frei. */
+export function sidePlan(text, iso) {
+  for (const l of linesOf(text || '')) { const m = /^\s*[-*]\s+(\d{4}-\d{2}-\d{2})[^:]*:\s*(.*)$/.exec(l); if (m && m[1] === iso) return splitSteps(m[2]).map((x) => x.trim()).filter((x) => x && !/^[-–]$/.test(x) && !isFree(x)); }
+  return null;
 }
 
 /** Fortschrittszeilen wie „**Übungsvideos:** 5 / 21 ✅“ oder „**Gesamt: 108 / 112 …“ aus einem Tracker. */

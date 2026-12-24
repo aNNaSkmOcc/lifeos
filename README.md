@@ -2,7 +2,7 @@
 
 Eine kleine, private Oberfläche (PWA) über einem Obsidian-Vault, der in einem **privaten** GitHub-Repo liegt. Dieses Repo enthält nur den App-Code: keine Notizen, keine Tokens, keine Namen.
 
-- **Heute** (Lernplan, Klausur-Countdown, Tagesmission mit Pixelfigur, Schnelleingabe, Aufgaben, Termine, Gesundheit), **Aufgaben**, **Studium**, **Gebet** (Gebetszeiten nach den Diyanet-Kriterien, auf dem Gerät berechnet), **Training** (Vorgaben pro Satz, Anpassung im Training, Pausen-Timer, Übungsanimationen, Verlauf), **Vault** (Ordnerbaum, Suche, PDFs und Bilder ansehen, Dateien hochladen, zuletzt geändert)
+- **Heute** (Klausur-Countdown, Hauptmissionen aus dem Lernplan, freiwillige Nebenmissionen, Pixelfigur, Schnelleingabe, Aufgaben, Termine, Gesundheit), **Aufgaben**, **Studium**, **Gebet** (Gebetszeiten nach den Diyanet-Kriterien, auf dem Gerät berechnet), **Training** (Vorgaben pro Satz, Anpassung im Training, Pausen-Timer, Übungsanimationen, Verlauf), **Vault** (Ordnerbaum, Suche, PDFs und Bilder ansehen, Dateien hochladen, zuletzt geändert)
 - Notizen liegen auf dem Gerät in IndexedDB und sind offline lesbar. Eingaben warten offline und werden später gesendet.
 - Der Zugriff läuft direkt vom Gerät zur GitHub-API, mit einem Token nur für das Vault-Repo (Contents: Read and write).
 - Geschrieben wird als Absicht („To-Do X abhaken“), immer auf den neuesten Stand und ohne Force-Push. Fehlt die erwartete Stelle in der Notiz, bricht die App ab und zeigt die Eingabe wieder an.

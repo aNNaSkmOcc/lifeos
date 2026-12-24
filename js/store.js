@@ -60,7 +60,7 @@ const wanted = (p) => !/(^|\/)\./.test(p) && (/\.md$/i.test(p) || /\/lifeos\.jso
 
 function readConfig() {
   const hit = [...state.files].find(([p]) => /(^|\/)lifeos\.json$/.test(p));
-  try { state.config = hit ? JSON.parse(hit[1].text) : null; if (state.config) state.config.game ??= hit[0].replace(/lifeos\.json$/, 'spiel.json'); } catch { state.config = null; state.problem = 'lifeos.json ist kein gültiges JSON'; }
+  try { state.config = hit ? JSON.parse(hit[1].text) : null; if (state.config) { state.config.game ??= hit[0].replace(/lifeos\.json$/, 'spiel.json'); state.config.side ??= hit[0].replace(/lifeos\.json$/, 'Nebenmissionen.md'); } } catch { state.config = null; state.problem = 'lifeos.json ist kein gültiges JSON'; }
 }
 
 /** Dateien inklusive noch nicht gesendeter Änderungen, so wie sie nach dem Sync aussehen. */
@@ -126,7 +126,7 @@ export function undo(id) {
 const dropOps = (ids) => { const s = new Set(ids); state.outbox = load(KEY.outbox, []).filter((o) => !s.has(o.id)); save(KEY.outbox, state.outbox); };
 const setMeta = (m) => { state.meta = { ...state.meta, ...m }; save(KEY.meta, state.meta); };
 
-const LABEL = { 'todo.done': 'To-Do erledigt', 'todo.add': 'neues To-Do', 'brain.add': 'Brain Dump', 'supp.set': 'Supplements', 'meal.add': 'Mahlzeit', 'training.save': 'Training', 'mission.set': 'Tagesmission', 'mission.done': 'Mission erfüllt', 'figure.set': 'Figur' };
+const LABEL = { 'todo.done': 'To-Do erledigt', 'todo.add': 'neues To-Do', 'brain.add': 'Brain Dump', 'supp.set': 'Supplements', 'meal.add': 'Mahlzeit', 'training.save': 'Training', 'mission.set': 'Nebenmission', 'side.add': 'Nebenmission', 'side.drop': 'Nebenmission', 'side.done': 'Mission erfüllt', 'main.done': 'Mission erfüllt', 'mission.done': 'Mission erfüllt', 'figure.set': 'Figur' };
 
 async function send() {
   // Letzter Commit ohne Antwort? Prüfen, ob er doch angekommen ist, damit nichts doppelt landet.
@@ -194,7 +194,7 @@ async function pull() {
     const missing = () => [...shas.keys()].filter((p) => wanted(p) && state.files.get(p)?.sha !== shas.get(p));
     await fetchAll(missing().filter((p) => /lifeos\.json$/.test(p))); readConfig();
     const c = state.config;
-    const first = c ? [c.todo, c.brainDump, c.plan, c.game, c.diaryIndex, c.diaryTemplate] : [];
+    const first = c ? [c.todo, c.brainDump, c.plan, c.game, c.side, c.diaryIndex, c.diaryTemplate] : [];
     const core = (p) => first.includes(p) || (c && (p.startsWith(c.exams + '/') && /Tracker\.md$/.test(p) || p.startsWith(c.training + '/') || p.startsWith(c.diaryDir + '/')));
     await fetchAll(missing().filter(core)); emit();
     await fetchAll(missing());

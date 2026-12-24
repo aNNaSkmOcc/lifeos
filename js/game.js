@@ -1,12 +1,22 @@
-/* Tagesmission und Minifigur: reine Logik. Gespeichert in spiel.json neben lifeos.json, damit alle Geräte dasselbe zeigen.
-   Bewusst ohne Punkte, Level oder Serien. Eine Mission gilt nur für ihren Tag und verschwindet danach kommentarlos.
-   Es gibt immer nur eine offene Mission. Nach dem Erfüllen ist freiwillig eine weitere möglich, die erfüllte steht dann schon im Tagebuch. */
+/* Missionen und Pixelfigur: reine Logik.
+   Hauptmissionen kommen aus dem Lernplan des Tages (missionsFor in vault.js), ob sie erfüllt sind, steht im Tagebuch.
+   Nebenmissionen sind freiwillig. Geplante stehen je Tag in Nebenmissionen.md (sidePlan in vault.js), ohne Eintrag gibt es zwei Ideen.
+   Selbst hinzugefügte und entfernte liegen in spiel.json neben lifeos.json, damit alle Geräte dasselbe zeigen.
+   Bewusst ohne Punkte, Level oder Serien. Offene Nebenmissionen gelten nur für ihren Tag und verschwinden danach kommentarlos. */
 import { FIGURES, COLORS } from './figures.js';
 
 export class GameError extends Error {}
 export function parseGame(text) { if (text == null) return {}; try { const g = JSON.parse(text); return g && typeof g === 'object' && !Array.isArray(g) ? g : {}; } catch { return {}; } }
-/** Mission von heute oder null. Alte Missionen gibt es für die App nicht mehr. */
-export const missionOf = (game, today) => (game.mission?.date === today && game.mission.text ? game.mission : null);
+export const MAX_SIDE = 3; // so viele Nebenmissionen dürfen gleichzeitig offen sein
+/** Nebenmissionen von heute. „mission“ ist die Tagesmission früherer Versionen und zählt einfach mit. */
+export function sideOf(game, today) {
+  if (game.neben?.date === today && Array.isArray(game.neben.items)) return game.neben.items.filter((x) => x && typeof x.text === 'string' && x.text);
+  const m = game.mission; return m?.date === today && m.text ? [{ text: m.text, ...(m.ref ? { ref: m.ref } : {}), ...(m.done ? { done: true } : {}) }] : [];
+}
+/** Geplante Nebenmissionen, die heute weggeklickt wurden. */
+export const droppedOf = (game, today) => (game.neben?.date === today && Array.isArray(game.neben.weg) ? game.neben.weg : []);
+/** Hat ein anderes Gerät schon einen späteren Tag begonnen? Dann darf eine verspätete Eingabe ihn nicht überschreiben. */
+export const isPast = (game, date) => [game.neben?.date, game.mission?.date].some((x) => x > date);
 /** Eintrag unter „Erledigt“ ohne Zielscheibe und angehängten Notiz-Link. */
 export const doneText = (s) => String(s ?? '').replace(/^🎯\s*/u, '').replace(/\s*\(\[\[[^\]]*\]\]\)$/, '').trim();
 export const cleanMission = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -18,24 +28,35 @@ export function editGame(text, fn) {
 }
 
 /** „(Ferien) Block 3 h: Recht …“ → „Recht …“: eine Mission braucht nur die Sache selbst. */
-const bare = (s) => { const t = s.replace(/^\([^)]*\)\s*/, '').replace(/^Block\s[^:]{1,20}:\s*/i, '').replace(/^(danach|dann)\s+/i, ''); return t || s; };
-/** Vorschläge aus Lernplan und To-Dos, ohne Pausen und Doppeltes. */
-export function suggestions(steps, todos, max = 3, isDone = () => false) {
-  const plan = steps.map(cleanMission).filter((s) => s && !/^(\(.*\)\s*)?(abend\s+)?frei\b/i.test(s)).map((s) => ({ text: bare(s), from: 'plan' })).filter((s) => !isDone(s.text)).slice(0, max);
-  return [...plan, ...todos.filter((t) => !isDone(t.text)).slice(0, max).map((t) => ({ text: cleanMission(t.text), ref: t.item, from: 'todo' }))];
+export const bare = (s) => { const t = s.replace(/^\([^)]*\)\s*/, '').replace(/^(\d+\s+)?Bl(ock|öcke)\s[^:]{1,20}:\s*/i, '').replace(/^(danach|dann)\s+/i, '').trim(); return t || s; };
+/** Klammer am Ende abtrennen: „Folien 03 (falls …)“ → [„Folien 03“, „falls …“]. */
+export function splitNote(s) {
+  const t = String(s ?? '').trim(); if (!t.endsWith(')')) return [t, ''];
+  for (let i = t.length - 1, depth = 0; i >= 0; i--) { if (t[i] === ')') depth++; if (t[i] === '(' && --depth === 0) { const head = t.slice(0, i).trim(); return head ? [head, t.slice(i + 1, -1).trim()] : [t, '']; } }
+  return [t, ''];
+}
+export const isFree = (s) => /^(\([^)]*\)\s*)?(abends?\s+)?frei\b/i.test(s);
+
+const IDEAS = ['Spaziergang ohne Handy', 'Jemanden anrufen', '10 Minuten Stille', 'Zimmer aufräumen', 'Etwas Gutes kochen', 'Ein paar Seiten lesen'];
+/** Zwei Ideen für Tage, an denen nichts geplant ist. */
+export const dailyIdeas = (day) => [IDEAS[day % 3], IDEAS[3 + (day % 3)]];
+/** Kleine Ideen, jeden Tag andere, und Aufgaben aus der To-Do Liste. skip: was heute schon gewählt oder erledigt ist. */
+export function suggestions(todos, day = 0, skip = () => false, max = 3) {
+  return { ideas: IDEAS.map((_, i) => IDEAS[(i + day) % IDEAS.length]).filter((t) => !skip(t)).slice(0, max), todos: todos.filter((t) => !skip(t.text)).slice(0, max).map((t) => ({ text: cleanMission(t.text), ref: t.item })) };
 }
 
 const SPORT = /training|gym|sport|krafttrain|beinpresse|joggen|laufen|spazier|schwimm|fußball/i;
 const STUDY = /klausur|lern|recht\b|bauko|wasserbau|umwelttechnik|\bcad\b|folien|\bvl\b|übung|skript|karten|remnote|rechn|statik|stahlbau|massivbau|holzbau|büro|bemess/i;
-/** Welche Szene passt? Immer freundlich, nie als Bewertung. */
-export function sceneFor({ mission = null, done = false, training = false, exam = false, plan = '', hour = 12 }) {
-  if (done) return 'jubel'; if (training) return 'training'; if (exam) return 'klausur';
+/** Welche Szene passt? Immer freundlich, nie als Bewertung. fresh: gerade eben erfüllt, done: für heute alles geschafft. */
+export function sceneFor({ mission = null, fresh = false, done = false, training = false, exam = false, free = false, hour = 12 }) {
+  if (fresh) return 'jubel'; if (training) return 'training';
+  if (hour >= 22 || hour < 5) return 'pause';
+  if (exam) return 'klausur'; if (done) return 'jubel';
   if (mission) return SPORT.test(mission) ? 'training' : STUDY.test(mission) ? 'lernen' : 'alltag';
-  if (hour >= 22 || hour < 5 || /^\W*(\(.*?\)\s*)?frei\b/i.test(plan)) return 'pause';
-  return plan ? 'lernen' : 'alltag';
+  return free ? 'pause' : 'alltag';
 }
 
-/** Fortschritt einer Hauptmission: Mittel der vorhandenen Tracker, null ohne Tracker. */
+/** Fortschritt eines Kapitels (Klausur): Mittel der vorhandenen Tracker, null ohne Tracker. */
 export const missionProgress = (bars) => (bars.length ? bars.reduce((n, b) => n + Math.min(1, b.done / b.total), 0) / bars.length : null);
 
 /* Aussehen: Schlüssel → [Beschriftung, { Wert: Name }]. Farben und Figuren stehen in figures.js. */

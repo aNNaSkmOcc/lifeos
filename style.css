@@ -180,11 +180,18 @@ pre { overflow-x: auto; background: var(--card); border: 1px solid var(--line); 
 .file-actions { display: flex; flex-wrap: wrap; gap: 10px; } .btn2 { min-height: 46px; padding: 0 14px; display: inline-flex; align-items: center; border: 1px solid var(--hair); border-radius: 10px; text-decoration: none; } .pic { display: block; max-width: 100%; height: auto; border-radius: 10px; background: #fff; } .pdf { display: block; width: 100%; height: 78vh; border: 1px solid var(--line); border-radius: 10px; background: #fff; } .plain { white-space: pre-wrap; } a.chip { text-decoration: none; }
 .dropping::after { content: "Zum Hochladen loslassen"; position: fixed; inset: 10px; z-index: 9; display: grid; place-items: end center; padding: 26px; border: 3px dashed var(--green); border-radius: 18px; color: var(--green); font-size: 20px; font-weight: 660; pointer-events: none; }
 
-/* Tagesmission: Figur frei auf der Seite, Text und Knopf darunter. Breiten sind Vielfache von 36, damit die Pixel scharf bleiben */
-.mission { position: relative; display: grid; justify-items: center; text-align: center; margin: -4px 0 20px; } .figure { display: block; width: 180px; height: auto; overflow: visible; }
-.m-label { margin-top: 8px; font-size: 14px; color: var(--soft); } .mission h2 { max-width: 25ch; padding: 0 8px; margin: 1px 0 10px; font-size: 21px; line-height: 1.27; font-weight: 680; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .m-act { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; } .m-next { min-height: 44px; margin-top: 4px; padding: 0 18px; border: 1px solid var(--green); border-radius: 10px; color: var(--green); font-weight: 600; } .m-alt { min-height: 46px; padding: 0 8px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
-.stamp { margin: 2px 0 6px; transform: rotate(-4deg); } .stamp span { display: inline-block; padding: 4px 14px; border: 3px double currentColor; border-radius: 7px; color: var(--green); font-size: 17px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
-.m-pick { width: 100%; max-width: 460px; margin-top: 14px; padding: 14px 16px 12px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); } .m-pick .row { display: flex; gap: 8px; } .m-src { margin: 12px 0 2px; font-size: 13px; color: var(--soft); } .m-pick li + li { border-top: 1px solid var(--line); } .m-pick li button { width: 100%; min-height: 44px; padding: 8px 6px; border-radius: 8px; } .m-pick li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } 
+/* Figur frei auf der Seite. Breiten sind Vielfache von 36, damit die Pixel scharf bleiben */
+.hero { display: grid; justify-items: center; margin: -4px 0 20px; } .figure { display: block; width: 180px; height: auto; overflow: visible; }
+.stamp { margin: 10px 0 2px; transform: rotate(-4deg); } .stamp span { display: inline-block; padding: 4px 14px; border: 3px double currentColor; border-radius: 7px; background: var(--bg); color: var(--green); font-size: 17px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.hero > .figure, .stamp.over { grid-area: 1 / 1; } .stamp.over { align-self: end; margin: 0 0 34px; z-index: 1; }
+
+/* Haupt- und Nebenmissionen */
+.quests > header .more { min-height: 0; font-size: 14px; } .quests > ul > li { display: flex; gap: 4px; border-top: 1px solid var(--line); } .quests > ul > li:first-child { border: 0; }
+.quests li > div { flex: 1; min-width: 0; padding: 10px 0; } .quests li b { font-weight: 600; overflow-wrap: anywhere; } .quests.lead li b { font-size: 17px; } .quests li small { display: block; margin-top: 1px; }
+.quests .on b { font-weight: 400; color: var(--soft); text-decoration: line-through; text-decoration-color: var(--green); } .on > .check::before { content: "✓"; display: grid; place-items: center; border-color: var(--green); background: var(--green); color: var(--on); font-size: 14px; font-weight: 700; }
+.drop { flex: none; width: 44px; min-height: 44px; margin-right: -12px; font-size: 21px; color: var(--soft); }
+.side .row { display: flex; gap: 8px; margin-top: 4px; } .ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .ideas button { min-height: 44px; padding: 0 13px; border: 1px solid var(--hair); border-radius: 10px; font-size: 15px; }
+.m-src { margin: 12px 0 2px; font-size: 13px; color: var(--soft); } .picks li + li { border-top: 1px solid var(--line); } .picks button { width: 100%; min-height: 44px; padding: 8px 6px; border-radius: 8px; text-align: left; } .picks span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .m-bar { height: 4px; width: 62px; margin: 5px 0 0 auto; } .chain .now small { position: absolute; left: 0; top: 57px; } .m-kind { font-size: 13px; color: var(--soft); margin-top: -8px; } .m-kind + .when { margin-top: 0; }
 .fig-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; } .fig-row .figure { width: 144px; } .fig-opts { flex: 1 1 260px; align-content: start; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .fig-opts label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
 /* Pixelfigur: Bilder werden hart umgeschaltet */
@@ -228,7 +235,7 @@ kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--soft); border
   .keycard { display: block; }
   #nav button:hover, .seg button:hover, .notes button:hover, .tree button:hover, .up-btn:hover, .pick:hover { background: var(--hover); }
   .seg [aria-pressed="true"]:hover { background: var(--green-bg); }
-  .m-pick li button:hover, .m-next:hover { background: var(--hover); }
+  .picks button:hover, .drop:hover { background: var(--hover); } .drop:hover { border-radius: 8px; } .ideas button:hover { border-color: var(--green); }
   .supps button:hover, input:hover, textarea:hover, select:hover { border-color: var(--green); }
   .primary:hover, .btn:hover { filter: brightness(1.1); } .danger:hover { background: var(--red-bg); }
   .more:hover, .back:hover, .sync:hover, .chain button:hover b { text-decoration: underline; text-underline-offset: 3px; } a:hover { text-decoration-thickness: 2px; }
@@ -262,8 +269,9 @@ kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--soft); border
   .focus-todo { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; max-width: 760px; margin: 0 auto 22px; padding-bottom: 20px; border-bottom: 1px solid var(--line); font-size: 17px; }
   .note-view h1 { font-size: 25px; } .start { padding-top: 12px; }
   .settings { max-width: 460px; }
-  .mission { margin: 0 0 2px; } .figure { width: 216px; } .mission h2 { font-size: 20px; -webkit-line-clamp: 2; margin-bottom: 8px; max-width: 30ch; } .m-label { margin-top: 4px; } .m-alt { min-height: 40px; }
-  .m-pick { position: absolute; z-index: 4; top: 100%; margin-top: 8px; max-height: max(230px, 100vh - 530px); overflow-y: auto; box-shadow: 0 14px 34px rgb(0 0 0 / .22); } .done .m-pick { max-height: max(200px, 100vh - 584px); } .m-next { min-height: 36px; } .m-pick li button { min-height: 34px; padding: 6px; } .chain .now small { top: 49px; } .m-bar { margin-top: 3px; }
+  .hero { margin: 0 0 2px; } .figure { width: 216px; } .chain .now small { top: 49px; } .m-bar { margin-top: 3px; }
+  .quests li > div { padding: 7px 0; } .quests li b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .quests.lead li b { font-size: 16px; } .quests li small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .quests .on b { -webkit-line-clamp: 1; }
+  .drop { min-height: 36px; width: 34px; } .quests .more { min-height: 32px; } .ideas { gap: 6px; } .ideas button, .picks button { min-height: 34px; } .ideas button { padding: 0 10px; font-size: 14px; } .picks button { padding: 5px 6px; } .picks span { -webkit-line-clamp: 1; } .quests .daily { margin-top: 8px; padding-top: 9px; } .quests summary { min-height: 34px; }
   .tree button { min-height: 32px; padding: 3px 8px; font-size: 14.5px; } .stage { max-width: 760px; margin: 0 auto; border: 0; padding: 0; } .file-view.tall { max-width: none; height: 100%; display: flex; flex-direction: column; } .tall .pdf { flex: 1; min-height: 420px; }
   .workout { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); align-items: start; } .sticky { top: 0; }
   .nextup h2 { font-size: 30px; } .pray { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .week { font-size: 15px; } .week thead th { font-size: 13px; } .prayers li { padding: 9px 0; }
@@ -272,6 +280,6 @@ kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--soft); border
   #nav { width: 176px; padding: 20px 12px; } #nav button { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 42px; padding: 0 12px; font-size: 15px; } #nav svg { width: 21px; height: 21px; } #nav kbd { display: block; margin-left: auto; } #nav .busy::after { top: 9px; left: 28px; }
   body:not(.no-nav) { padding-left: 176px; }
 }
-@media (min-width: 1180px) and (max-height: 819px) { .figure { width: 180px; } }
+@media (min-width: 1180px) and (max-height: 819px) { .figure { width: 180px; } .quests li > div { padding: 5px 0; } .quests .check { height: 34px; } }
 @media (min-width: 1700px) and (min-height: 1000px) { .figure { width: 288px; } }
 @media (min-width: 1700px) { .chain .in { display: inline; } body { font-size: 16px; } .grid, .col { gap: 18px; } }

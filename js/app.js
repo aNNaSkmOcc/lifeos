@@ -64,16 +64,17 @@ function chain(d) {
     const total = v.daysBetween(d.t, e.date);
     return `<li data-grow="${Math.max(3, Math.min(n, 24))}"><span class="gap">${n}</span><button data-act="note" data-note="${esc(e.note || '')}"><b>${esc(emoji(e, d.c))} ${esc(d.c.examShort?.[e.note] || e.name)}</b><small>${esc(niceDate(e.date))}<span class="in"> · in ${total} ${total === 1 ? 'Tag' : 'Tagen'}</span></small>${game.progressBar(trackersOf(d, e).flatMap((t) => t.bars))}</button></li>`;
   }).join('');
-  return `<section class="chain" aria-label="Hauptmissionen: Tage bis zu den Klausuren"><ol><li class="now"><b>Heute</b><small>Hauptmissionen</small></li>${segs}</ol></section>`;
+  return `<section class="chain" aria-label="Kapitel: Tage bis zu den Klausuren"><ol><li class="now"><b>Heute</b><small>Kapitel</small></li>${segs}</ol></section>`;
 }
 
+const weekBlock = (p) => (p.weeks.length ? `<details><summary>Plan der Woche</summary>${p.weeks.map((w) => w.parts.map((x) => `<p class="labeled"><span>${esc(x.label)}</span>${inline(x.text)}</p>`).join('')).join('')}</details>` : '');
 function planBlock(plan, iso) {
   const p = v.planFor(plan, iso);
   const parts = [];
   for (const r of p.main) parts.push(`<div class="plan${r.done ? ' done' : ''}">${r.parts.map((x) => steps(x.text)).join('')}${r.note ? `<p class="note">${inline(r.note)}</p>` : ''}</div>`);
   if (!p.main.length && p.rhythm.length) parts.push(`<div class="plan">${p.rhythm.map((x) => `<p class="labeled"><span>${esc(x.label)}</span>${inline(x.text)}</p>`).join('')}</div>`);
   if (p.extra.length) parts.push(p.extra.map((r) => `<div class="sub${r.done ? ' done' : ''}"><h3>${esc(v.plain(r.source).replace(/\s*\(seit.*$/, '').replace(/: Plan und Haken$/, ''))}</h3>${r.parts.map((x) => steps(x.text)).join('')}${r.note ? `<p class="note">${inline(r.note)}</p>` : ''}</div>`).join(''));
-  if (p.weeks.length) parts.push(`<details><summary>Plan der Woche</summary>${p.weeks.map((w) => w.parts.map((x) => `<p class="labeled"><span>${esc(x.label)}</span>${inline(x.text)}</p>`).join('')).join('')}</details>`);
+  parts.push(weekBlock(p));
   return parts.join('') || '<p class="empty">Für diesen Tag steht nichts im Lernplan.</p>';
 }
 
@@ -126,17 +127,17 @@ function health(d) {
 /* ---------- Ansichten ---------- */
 const views = {
   heute(d) {
-    const open = d.todos.flatMap((g) => g.items.map((i) => ({ i, g })));
+    const quest = game.openRefs(d), open = d.todos.flatMap((g) => g.items.map((i) => ({ i, g }))).filter((x) => !quest.includes(x.i)); // Nebenmissionen nicht doppelt
     const n = fit(), shown = showAll ? open : open.slice(0, n), w = wide();
     const fin = d.diary?.done || [];
     const doneCard = d.hasDay && fin.length ? card('Heute geschafft', `<ul class="donelist">${fin.map((x) => `<li>${inline(x)}</li>`).join('')}</ul><button class="more" data-act="note" data-note="${esc(d.t)}" hidden></button>`, { cls: 'done-card' }) : '';
-    const mission = game.card(d, { training: !!training.running() });
+    const figure = game.hero(d, { training: !!training.running() });
     const head = `<header class="top"><h1>${esc(niceDate(d.t, { weekday: 'long' }))}<span>${esc(niceDate(d.t, { day: 'numeric', month: 'long' }))}</span></h1>${w ? chain(d) : ''}${syncChip()}</header>`;
-    const plan = card('Lernplan', planBlock(d.plan, d.t) + (d.plan.daily ? `<p class="daily">Jeden Tag: ${esc(d.plan.daily)}</p>` : ''), { cls: 'lead' });
+    const quests = game.mainCard(d, (d.plan.daily ? `<p class="daily">Jeden Tag: ${esc(d.plan.daily)}</p>` : '') + weekBlock(v.planFor(d.plan, d.t))) + game.sideCard(d);
     const tasks = card('Offene Aufgaben', open.length ? `<ul class="todos">${shown.map((x) => todoItem(x.i)).join('')}</ul>${open.length > n || w ? `<button class="more" data-act="all"${open.length > n || showAll ? '' : ' hidden'}>${showAll ? 'Weniger zeigen' : `Alle ${open.length} zeigen`}</button>` : ''}` : '<p class="empty">Alles erledigt.</p>', { cls: 'task-card' });
     const dates = card('Termine', agenda(d)), body = card('Gesundheit', health(d));
-    return w ? `${head}<div class="grid today"><div class="col">${plan}${tasks}</div><div class="col mid">${mission}${captureBox(d)}${doneCard}</div><div class="col">${dates}${body}</div></div>`
-      : `${head}${mission}${chain(d)}<div class="grid today"><div class="col">${plan}${captureBox(d)}${tasks}</div><div class="col">${dates}${body}${doneCard}</div></div>`;
+    return w ? `${head}<div class="grid today"><div class="col">${quests}${game.isPicking() ? '' : tasks}</div><div class="col mid">${figure}${captureBox(d)}${doneCard}</div><div class="col">${dates}${body}</div></div>`
+      : `${head}${figure}${chain(d)}<div class="grid today"><div class="col">${quests}${captureBox(d)}${tasks}</div><div class="col">${dates}${body}${doneCard}</div></div>`;
   },
   aufgaben(d) {
     const gs = d.todos.filter((g) => g.items.length);
@@ -155,7 +156,7 @@ const views = {
   studium(d) {
     const ex = d.plan.exams.map((e) => {
       const tr = trackersOf(d, e);
-      return card(`${emoji(e, d.c)} ${e.name}`.trim(), `<p class="m-kind">Hauptmission</p><p class="when">${esc(niceDate(e.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${e.time ? `, ${esc(e.time)} Uhr` : ''}</p>
+      return card(`${emoji(e, d.c)} ${e.name}`.trim(), `<p class="m-kind">Kapitel</p><p class="when">${esc(niceDate(e.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${e.time ? `, ${esc(e.time)} Uhr` : ''}</p>
         ${tr.map((t) => t.bars.map((b) => `<div class="bar"><span>${esc(b.label)}</span><progress max="${b.total}" value="${b.done}" aria-label="${esc(b.label)}"></progress><b>${b.done} / ${b.total}</b></div>`).join('') + (t.next ? `<p class="labeled"><span>Als Nächstes</span>${inline(t.next)}</p>` : '')).join('')}
         <p class="links"><a href="#" data-act="note" data-note="${esc(e.note || '')}">Notiz öffnen</a>${tr.map((t) => `<a href="#" data-act="note" data-note="${esc(t.note)}">${esc(t.note)}</a>`).join('')}</p>`,
       { extra: `<span class="count">${game.countdown(d.t, e.date)}</span>` });
@@ -352,7 +353,7 @@ function squeeze() {
     for (let n = 0; n < li.length - min && over(); n++) { li[fromEnd ? li.length - 1 - n : n].hidden = true; label?.(more, n + 1, li.length); }
   };
   const done = $('.done-card .more', view); if (done) done.hidden = true;
-  if (!showAll) trim($('.task-card', view), true, null, 1);
+  if (!showAll) trim($('.task-card', view), true, null, 0);
   trim($('.done-card', view), false, (b, n, all) => { b.textContent = n === all ? `${all} Sachen im Tagebuch ansehen` : `${n} weitere im Tagebuch`; }, 0);
 }
 
