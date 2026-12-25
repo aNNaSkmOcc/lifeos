@@ -188,7 +188,7 @@ pre { overflow-x: auto; background: var(--card); border: 1px solid var(--line); 
 
 /* Haupt- und Nebenmissionen */
 .quests > header .more { min-height: 0; font-size: 14px; } .quests > ul > li { display: flex; gap: 4px; border-top: 1px solid var(--line); } .quests > ul > li:first-child { border: 0; }
-.quests li > div { flex: 1; min-width: 0; padding: 10px 0; } .quests li b { font-weight: 600; overflow-wrap: anywhere; } .quests.lead li b { font-size: 17px; } .quests li small { display: block; margin-top: 1px; }
+.q-text { flex: 1; min-width: 0; padding: 10px 0; } .quests li b { font-weight: 600; overflow-wrap: anywhere; } .quests.lead li b { font-size: 17px; } .quests li small { display: block; margin-top: 1px; }
 .quests .on b { font-weight: 400; color: var(--soft); text-decoration: line-through; text-decoration-color: var(--green); } .on > .check::before { content: "✓"; display: grid; place-items: center; border-color: var(--green); background: var(--green); color: var(--on); font-size: 14px; font-weight: 700; }
 .drop { flex: none; width: 44px; min-height: 44px; margin-right: -12px; font-size: 21px; color: var(--soft); }
 .side .row { display: flex; gap: 8px; margin-top: 4px; } .ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .ideas button { min-height: 44px; padding: 0 13px; border: 1px solid var(--hair); border-radius: 10px; font-size: 15px; }
@@ -210,6 +210,21 @@ pre { overflow-x: auto; background: var(--card); border: 1px solid var(--line); 
 .danger { min-height: 46px; margin-top: 12px; padding: 0 16px; border: 1px solid var(--red); border-radius: 10px; color: var(--red); font-weight: 600; }
 .problem { background: var(--red-bg); color: var(--red); border-radius: var(--r); padding: 12px 16px; margin-bottom: 14px; } .problem button { min-height: 44px; font-weight: 640; }
 #toast { position: fixed; z-index: 6; left: 50%; bottom: calc(78px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; width: max-content; max-width: calc(100vw - 32px); min-height: 48px; padding: 2px 18px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 15px; } #toast button { min-height: 44px; font-weight: 660; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Questlog: Detailansicht einer Mission. Am Handy von unten, sonst in der Mitte */
+#quest { width: 100%; max-width: 100%; max-height: min(86dvh, 86vh); margin: auto 0 0; padding: 0; border: 0; border-top: 3px solid var(--green); border-radius: var(--r) var(--r) 0 0; background: var(--card); color: var(--ink); overflow: hidden; } #quest[open] { display: flex; flex-direction: column; }
+#quest::backdrop { background: rgba(10, 14, 13, .55); }
+#quest > header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 20px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--soft); }
+.shut { width: 44px; height: 44px; font-size: 24px; line-height: 1; text-align: center; color: var(--soft); border-radius: 10px; }
+#quest .page { overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px calc(20px + env(safe-area-inset-bottom)); }
+#quest h2 { font-size: 23px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; } #quest h2:focus { outline: 0; }
+#quest h3 { font-size: 14px; font-weight: 640; color: var(--green); margin: 18px 0 5px; } #quest dl { margin: 12px 0 0; border-block: 1px solid var(--line); padding: 7px 0; } #quest dl div { display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 3px 0; } #quest dt { color: var(--soft); } #quest dd { margin: 0; } #quest dd strong { color: var(--red); } .time { white-space: nowrap; }
+.goals li { position: relative; padding: 4px 0 4px 24px; } .goals li::before { content: ""; position: absolute; left: 4px; top: 12px; width: 8px; height: 8px; border: 1.5px solid var(--green); transform: rotate(45deg); } .goals .on { color: var(--soft); } .goals .on::before { background: var(--green); } .goals small { display: block; }
+.to-exam { width: 100%; min-height: 52px; padding: 8px 14px; border: 1px solid var(--hair); border-radius: 10px; } .to-exam b, .to-exam small { display: block; }
+#quest .links { margin-top: 16px; padding-top: 6px; border-top: 1px solid var(--line); }
+@media (min-width: 700px) { #quest { width: 560px; margin: auto; border-radius: var(--r); max-height: 82vh; } }
+@media (max-width: 699px) { :root:has(#quest[open]) { overflow: hidden; } #quest[open] { animation: rise .2s ease-out; } @keyframes rise { from { transform: translateY(28px); } } }
+@media (prefers-reduced-motion: reduce) { #quest[open] { animation: none; } }
 
 #nav kbd { display: none; }
 kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--soft); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; background: var(--bg); }
@@ -236,10 +251,10 @@ kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--soft); border
   .keycard { display: block; }
   #nav button:hover, .seg button:hover, .notes button:hover, .tree button:hover, .up-btn:hover, .pick:hover { background: var(--hover); }
   .seg [aria-pressed="true"]:hover { background: var(--green-bg); }
-  .picks button:hover, .drop:hover { background: var(--hover); } .drop:hover { border-radius: 8px; } .ideas button:hover { border-color: var(--green); }
+  .to-exam:hover, .shut:hover, .picks button:hover, .drop:hover { background: var(--hover); } .drop:hover { border-radius: 8px; } .ideas button:hover { border-color: var(--green); }
   .supps button:hover, input:hover, textarea:hover, select:hover { border-color: var(--green); }
   .primary:hover, .btn:hover { filter: brightness(1.1); } .danger:hover { background: var(--red-bg); }
-  .more:hover, .back:hover, .sync:hover, .chain button:hover b { text-decoration: underline; text-underline-offset: 3px; } a:hover { text-decoration-thickness: 2px; }
+  .more:hover, .back:hover, .sync:hover, .chain button:hover b, .q-text:hover b { text-decoration: underline; text-underline-offset: 3px; } a:hover { text-decoration-thickness: 2px; }
   summary:hover { color: var(--green); }
   .seg button, .supps button, .more, .back, .sync, .links a, .problem button { min-height: 34px; } details > summary { min-height: 38px; }
   input, textarea, select, .primary, .btn, .danger { min-height: 40px; padding-block: 8px; font-size: 15px; }
@@ -271,7 +286,7 @@ kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--soft); border
   .note-view h1 { font-size: 25px; } .start { padding-top: 12px; }
   .settings { max-width: 460px; }
   .hero { margin: 0 0 2px; } .figure { width: 216px; } .chain .now small { top: 49px; } .m-bar { margin-top: 3px; }
-  .quests li > div { padding: 7px 0; } .quests li b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .quests.lead li b { font-size: 16px; } .quests li small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .quests .on b { -webkit-line-clamp: 1; }
+  .q-text { padding: 7px 0; } .quests li b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .quests.lead li b { font-size: 16px; } .quests li small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .quests .on b { -webkit-line-clamp: 1; }
   .drop { min-height: 36px; width: 34px; } .quests .more { min-height: 32px; } .ideas { gap: 6px; } .ideas button, .picks button { min-height: 34px; } .ideas button { padding: 0 10px; font-size: 14px; } .picks button { padding: 5px 6px; } .picks span { -webkit-line-clamp: 1; } .quests .daily { margin-top: 8px; padding-top: 9px; } .quests summary { min-height: 34px; }
   .tree button { min-height: 32px; padding: 3px 8px; font-size: 14.5px; } .stage { max-width: 760px; margin: 0 auto; border: 0; padding: 0; } .file-view.tall { max-width: none; height: 100%; display: flex; flex-direction: column; } .tall .pdf { flex: 1; min-height: 420px; }
   .workout { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); align-items: start; } .sticky { top: 0; }
@@ -281,6 +296,6 @@ kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--soft); border
   #nav { width: 176px; padding: 20px 12px; } #nav button { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 42px; padding: 0 12px; font-size: 15px; } #nav svg { width: 21px; height: 21px; } #nav kbd { display: block; margin-left: auto; } #nav .busy::after { top: 9px; left: 28px; }
   body:not(.no-nav) { padding-left: 176px; }
 }
-@media (min-width: 1180px) and (max-height: 819px) { .figure { width: 180px; } .quests li > div { padding: 5px 0; } .quests .check { height: 34px; } }
+@media (min-width: 1180px) and (max-height: 819px) { .figure { width: 180px; } .q-text { padding: 5px 0; } .quests .check { height: 34px; } }
 @media (min-width: 1700px) and (min-height: 1000px) { .figure { width: 288px; } }
 @media (min-width: 1700px) { .chain .in { display: inline; } body { font-size: 16px; } .grid, .col { gap: 18px; } }

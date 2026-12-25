@@ -3,6 +3,7 @@ import * as v from './vault.js';
 import * as store from './store.js';
 import { esc, inline, markdown } from './md.js';
 import * as game from './game-view.js';
+import * as quest from './quest-view.js';
 import * as files from './files-view.js';
 import * as training from './training-view.js';
 import { NAMES, CITIES, LIMIT, prayerTimes, nextPrayer, isoIn } from './prayer.js';
@@ -62,7 +63,7 @@ function chain(d) {
   const segs = ex.map((e) => {
     const n = v.daysBetween(prev, e.date); prev = e.date;
     const total = v.daysBetween(d.t, e.date);
-    return `<li data-grow="${Math.max(3, Math.min(n, 24))}"><span class="gap">${n}</span><button data-act="note" data-note="${esc(e.note || '')}"><b>${esc(emoji(e, d.c))} ${esc(d.c.examShort?.[e.note] || e.name)}</b><small>${esc(niceDate(e.date))}<span class="in"> · in ${total} ${total === 1 ? 'Tag' : 'Tagen'}</span></small>${game.progressBar(trackersOf(d, e).flatMap((t) => t.bars))}</button></li>`;
+    return `<li data-grow="${Math.max(3, Math.min(n, 24))}"><span class="gap">${n}</span><button data-act="quest" data-kind="exam" data-key="${esc(e.note || e.name)}" aria-haspopup="dialog"><b>${esc(emoji(e, d.c))} ${esc(d.c.examShort?.[e.note] || e.name)}</b><small>${esc(niceDate(e.date))}<span class="in"> · in ${total} ${total === 1 ? 'Tag' : 'Tagen'}</span></small>${game.progressBar(trackersOf(d, e).flatMap((t) => t.bars))}</button></li>`;
   }).join('');
   return `<section class="chain" aria-label="Kapitel: Tage bis zu den Klausuren"><ol><li class="now"><b>Heute</b><small>Kapitel</small></li>${segs}</ol></section>`;
 }
@@ -322,7 +323,7 @@ function render() {
   paint(html);
   view.className = route.name === 'notiz' && wide() ? 'wissen' : route.name;
   document.body.classList.toggle('splitted', !!$('.split', view));
-  view.dataset.route = JSON.stringify(route) + capture; training.mounted(); files.mounted(route); squeeze(); const y = window.scrollY;
+  view.dataset.route = JSON.stringify({ ...route, quest: undefined }) + capture; training.mounted(); files.mounted(route); squeeze(); const y = window.scrollY;
   if (was === view.dataset.route) {
     keep.forEach(([id, val]) => { const e = id && !/Pick$|^(kg|reps)-|^upDir$/.test(id) && document.getElementById(id); if (e && val) e.value = val; });
     view.querySelectorAll('details').forEach((x, i) => { if (opened[i] !== undefined) x.open = opened[i]; });
@@ -336,6 +337,7 @@ function render() {
     (same.find((e) => JSON.stringify({ ...e.dataset }) === sig) || (JSON.parse(sig).act === 'done' ? same[Math.min(nth, same.length - 1)] : null))?.focus({ preventScroll: true });
   }
   view.querySelectorAll('[data-grow]').forEach((e) => { e.style.flexGrow = e.dataset.grow; });
+  quest.sync(route, st.config && st.settings.token ? data() : null);
 }
 
 /** Neu zeichnen. Ein geöffnetes PDF bleibt dabei stehen, sonst spränge es bei jedem Abgleich auf Seite 1. */
@@ -367,7 +369,7 @@ function toast(msg, undoId) {
 
 /* ---------- Ereignisse ---------- */
 const actions = {
-  ...training.actions, ...files.actions, ...game.actions,
+  ...training.actions, ...files.actions, ...game.actions, ...quest.actions,
   go: (e) => go({ name: e.dataset.to }), pick: (e) => { picked = e.dataset.item; render(); }, sync: () => store.sync(), all: () => { showAll = !showAll; render(); },
   mode: (e) => { const t = $('#capText')?.value; capture = e.dataset.mode; render(); const n = $('#capText'); if (n) { n.value = t || ''; n.focus(); } },
   done: (e) => { game.todoDone(e.dataset.item); const id = store.push({ type: 'todo.done', item: e.dataset.item, date: today() }); toast('Erledigt', id); },
@@ -421,7 +423,7 @@ function moveInList(step) {
   next.focus(); next.scrollIntoView({ block: 'nearest' }); if (next.dataset.act === 'pick') next.click(); return true;
 }
 document.addEventListener('keydown', (ev) => {
-  if (!st.settings.token || ev.defaultPrevented || ev.altKey) return;
+  if (!st.settings.token || ev.defaultPrevented || ev.altKey || quest.isOpen()) return;
   const field = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName), mod = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
   const run = (fn) => { ev.preventDefault(); fn(); };
   if (mod && k === 'k') return run(startSearch);
@@ -452,6 +454,10 @@ let shownProblem = '';
 store.subscribe(() => { if (st.config) training.reconcile(data()); if (training.isLive(route) && view.classList.contains('training') && st.problem === shownProblem) { const c = $('.sync', view); if (c) c.outerHTML = syncChip(); return; } shownProblem = st.problem; render(); });
 training.init({ go, render, toast, syncChip, data });
 game.init({ render, toast, today, data });
+quest.init({ resolveNote, trackersOf, niceDate,
+  // Aus einer Quest heraus wird ersetzt statt gestapelt, damit ein Zurück immer auf die Seite führt
+  open: (q) => { const r = { ...route, quest: q }; history[route.quest ? 'replaceState' : 'pushState'](r, ''); route = r; render(); },
+  closed: () => { if (route.quest) { route = { ...route, quest: undefined }; history.back(); } } });
 files.init({ go, render, toast, niceDay: (iso) => (iso === today() ? 'Heute' : iso === v.addDays(today(), -1) ? 'Gestern' : niceDate(iso, { weekday: 'long', day: 'numeric', month: 'long' })), show: () => (route.name === 'wissen' || (wide() && route.name === 'notiz') ? render() : go({ name: 'wissen' })) });
 await store.init();
 if (st.config) training.reconcile(data());

@@ -34,9 +34,10 @@ export function hero(d, { training = false } = {}) {
   return `<section class="hero${fresh ? ' fresh' : ''}" aria-label="Deine Figur">${figure(G.lookOf(read(d)), scene)}${all ? stamp('Hauptmissionen erfüllt') : cheering ? stamp('Mission erfüllt', ' over') : ''}</section>`;
 }
 
-const quest = (x, act, extra = '') => { const [text, own] = x.note === undefined ? G.splitNote(x.text) : [x.text, x.note], data = `data-text="${esc(x.text)}"${x.ref ? ` data-ref="${esc(x.ref)}"` : ''}`;
-  return x.done ? `<li class="on"><span class="check" role="img" aria-label="Erfüllt"></span><div><b>${esc(text)}</b></div></li>`
-    : `<li><button class="check" data-act="${act}" ${data} aria-label="Erfüllt: ${esc(text.slice(0, 60))}"></button><div><b>${esc(text)}</b>${own ? `<small>${esc(own)}</small>` : ''}</div>${extra}</li>`; };
+const quest = (x, act, extra = '') => { const kind = act === 'q-main' ? 'main' : 'side', body = (t, small = '') => `<button class="q-text" data-act="quest" data-kind="${kind}" data-key="${esc(x.text)}" aria-haspopup="dialog"><b>${esc(t)}</b>${small ? `<small>${esc(small)}</small>` : ''}</button>`;
+  const [text, own] = x.note === undefined ? G.splitNote(x.text) : [x.text, x.note], data = `data-text="${esc(x.text)}"${x.ref ? ` data-ref="${esc(x.ref)}"` : ''}`;
+  return x.done ? `<li class="on"><span class="check" role="img" aria-label="Erfüllt"></span>${body(text)}</li>`
+    : `<li><button class="check" data-act="${act}" ${data} aria-label="Erfüllt: ${esc(text.slice(0, 60))}"></button>${body(text, own)}${extra}</li>`; };
 
 export function mainCard(d, foot = '') {
   const { main, free } = missions(d);
