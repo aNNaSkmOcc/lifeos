@@ -192,6 +192,7 @@ function settings() {
   const s = st.settings, first = !s.token;
   const links = first ? '' : `<ul class="notes more-links">${MORE.map((k) => `<li><button data-act="go" data-to="${k}">${icon(k)}<b>${NAV.find((x) => x[0] === k)[1]}</b></button></li>`).join('')}</ul>`;
   return `<header class="top"><h1>${first ? 'Mit dem Vault verbinden' : 'Mehr'}</h1>${first ? '' : syncChip()}</header>${links}${first || !st.config ? '' : game.editor(data())}
+  ${first ? '' : card('Design', `<div class="seg" role="group" aria-label="Design">${THEMES.map(([k, l]) => `<button data-act="theme" data-theme-pick="${k}" aria-pressed="${k === window.theme.get()}">${l}</button>`).join('')}</div><p class="note">Automatisch richtet sich nach dem Gerät. Die Wahl gilt nur hier.</p>`)}
   ${card('Verbindung', `<form data-form="settings" class="settings">
     <label>GitHub-Name<input id="sOwner" value="${esc(s.owner)}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
     <label>Vault-Repo<input id="sRepo" value="${esc(s.repo)}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label>
@@ -201,6 +202,7 @@ function settings() {
   ${first ? '' : card('Dieses Gerät', `<p>${st.files.size} Dateien offline gespeichert${st.meta.syncedAt ? `, zuletzt abgeglichen ${esc(new Date(st.meta.syncedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }))}` : ''}.</p><button class="danger" data-act="wipe">Abmelden und Daten hier löschen</button>`)}
   ${first ? '' : card('Tastenkürzel', `<dl class="keys">${KEYS.map(([k, t]) => `<div><dt>${k.map((x) => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`).join('')}</dl>`, { cls: 'keycard' })}`;
 }
+const THEMES = [['light', 'Hell'], ['dark', 'Dunkel'], ['auto', 'Automatisch']];
 const KEYS = [[['1', '–', '7'], 'Bereich wechseln'], [['N'], 'Gedanke festhalten'], [['T'], 'To-Do anlegen'], [['M'], 'Mahlzeit eintragen'], [['Strg', 'Enter'], 'Eingabe sichern'], [['/'], 'Suchen (auch Strg + K)'], [['↑', '↓'], 'In Listen bewegen'], [['Enter'], 'Öffnen'], [['X'], 'Gewählte Aufgabe abhaken'], [['Strg', 'Z'], 'Letzte Eingabe zurücknehmen'], [['Esc'], 'Eingabefeld verlassen'], [['?'], 'Diese Übersicht']];
 
 /* ---------- Gebet ---------- */
@@ -372,6 +374,7 @@ const actions = {
   supp: (e) => store.push({ type: 'supp.set', raw: e.dataset.raw, on: e.getAttribute('aria-pressed') !== 'true', date: today() }),
   undo: (e) => { game.calm(); toast(store.undo(e.dataset.id) ? 'Rückgängig gemacht' : 'Schon gespeichert, bitte im Vault ändern'); },
   note: (e) => { const p = resolveNote(e.dataset.note); if (p) { if (wide() && route.name !== 'wissen' && route.name !== 'notiz') query = ''; go({ name: 'notiz', path: p }); } else toast('Diese Notiz gibt es noch nicht'); },
+  theme: (e) => { window.theme.set(e.dataset.themePick); render(); },
   open: (e) => go({ name: 'notiz', path: e.dataset.path }),
   expand: (e) => e.classList.toggle('clamp'), locate, back: () => history.back(), dismiss: () => { st.problem = ''; render(); },
   wipe: async () => { if (training.running() && !confirm('Ein Training läuft noch und geht dabei verloren. Trotzdem fortfahren?')) return; if (confirm(st.outbox.length ? `${st.outbox.length} Eingaben sind noch nicht im Vault und gehen verloren. Trotzdem löschen?` : 'Token und gespeicherte Notizen auf diesem Gerät löschen? Der Vault bleibt unverändert.')) { await store.wipe(); location.reload(); } }
